@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { safePhotoSrc } from '@/lib/photo';
+import { apiFetch } from '@/lib/api-fetch';
 
 type Filter = 'all' | 'at-risk' | 'healthy';
 type SortKey = 'name' | 'email' | 'county' | 'role' | 'risk_index' | 'created_at' | 'latest_risk_tier';
@@ -53,9 +54,11 @@ export default function AdminUsersPage() {
       let url = '/api/admin/users';
       if (f === 'at-risk') url = '/api/admin/users/at-risk';
       if (f === 'healthy') url = '/api/admin/users/healthy';
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('Failed to load users');
+      const res = await apiFetch(url);
       const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || `Failed to load users (${res.status})`);
+      }
       setUsers(json.users || json || []);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load users');

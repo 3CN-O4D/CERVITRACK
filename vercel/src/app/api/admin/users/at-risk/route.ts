@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { forbidden, requireRole } from '@/lib/api-auth';
 
 export async function GET(request: NextRequest) {
   try {
-    const { data: highRiskScreenings } = await supabaseAdmin
+    const user = await requireRole(request, ['admin', 'national_admin', 'system_admin']);
+    if (!user) return forbidden();
+
+    const { data: highRiskScreenings, error: screeningsError } = await supabaseAdmin
       .from('screenings')
       .select('profile_id')
       .eq('risk_tier', 'HIGH');
+    if (screeningsError) throw screeningsError;
 
     const profileIds = [...new Set((highRiskScreenings || []).map((s) => s.profile_id))];
 

@@ -77,9 +77,9 @@ const translations: Record<string, Record<string, string>> = {
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { lang: string } }
+  { params }: { params: Promise<{ lang: string }> }
 ) {
-  const lang = params.lang;
+  const { lang } = await params;
   const data = translations[lang] || translations.en;
 
   return NextResponse.json(data, { status: 200 });

@@ -1,9 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-
-const STAFF_ROLES = [
-  'clinician', 'officer', 'county_officer', 'lab_staff', 'admin', 'super_admin', 'staff',
-];
+import { requireRole, forbidden } from '@/lib/api-auth';
 
 function safeProvider(p: any) {
   return {
@@ -26,20 +23,19 @@ function safeProvider(p: any) {
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, password } = await request.json();
-    if (!email || !password) {
-      return NextResponse.json({ error: 'Email and password required' }, { status: 400 });
-    }
-
+    const user = await requireRole(request, [
+      'clinician', 'provider', 'officer', 'county_officer', 'lab_staff', 'admin',
+      'national_admin', 'system_admin', 'super_admin', 'staff',
+    ]);
+    if (!user) return forbidden();
     const { data, error } = await supabaseAdmin
       .from('providers')
       .select('*')
-      .eq('email', email)
+      .eq('email', user.email)
       .maybeSingle();
 
-    if (error || !data || !STAFF_ROLES.includes(data.role) || data.password !== password) {
-      return NextResponse.json({ error: 'Invalid credentials' }, { status: 401 });
-    }
+    if (error) throw error;
+    if (!data) return forbidden();
 
     return NextResponse.json(safeProvider(data));
   } catch (error) {

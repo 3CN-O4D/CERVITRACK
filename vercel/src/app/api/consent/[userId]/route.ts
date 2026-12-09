@@ -4,12 +4,13 @@ import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { userId: string } }
+  { params }: { params: Promise<{ userId: string }> }
 ) {
   try {
     const user = await getRequestUser(request);
     if (!user) return forbidden();
-    const user_id = resolveUserScope(user, params.userId);
+    const { userId } = await params;
+    const user_id = resolveUserScope(user, userId);
     if (!user_id) return forbidden();
 
     const { data, error } = await supabaseAdmin

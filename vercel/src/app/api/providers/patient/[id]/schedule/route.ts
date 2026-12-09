@@ -3,15 +3,16 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireRole, hasConsentGrant, forbidden } from '@/lib/api-auth';
 
 const STAFF_ROLES = [
-  'clinician', 'officer', 'county_officer', 'lab_staff', 'admin', 'super_admin', 'staff',
+  'clinician', 'provider', 'officer', 'county_officer', 'lab_staff', 'admin',
+  'national_admin', 'system_admin', 'super_admin', 'staff',
 ];
 
-export async function POST(request: NextRequest, { params }: { params: { id: string } }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const staff = await requireRole(request, STAFF_ROLES);
     if (!staff) return forbidden();
 
-    const { id } = params;
+    const { id } = await params;
     const { action_type, date, notes } = await request.json();
 
     const { data: patient, error: pErr } = await supabaseAdmin

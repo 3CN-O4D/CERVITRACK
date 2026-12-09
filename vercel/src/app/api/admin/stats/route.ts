@@ -7,8 +7,8 @@ export async function GET(request: NextRequest) {
 
     const { data: rawUsers } = await supabaseAdmin
       .from('users')
-      .select('id, county, age')
-      .not('county', 'is', null);
+      .select('id, county, age, gender')
+      .eq('role', 'patient');
     const users = countyFilter
       ? (rawUsers || []).filter((u) => (u.county || '') === countyFilter)
       : (rawUsers || []);
@@ -47,10 +47,10 @@ export async function GET(request: NextRequest) {
         countyStats[county] = { county, patients: 0, screenings: 0, positive: 0, negative: 0, high_risk: 0, low_risk: 0, vaccinated: 0 };
       }
       countyStats[county].screenings++;
-      if (s.verdict === 'positive') countyStats[county].positive++;
-      if (s.verdict === 'negative') countyStats[county].negative++;
-      if (s.risk_tier === 'HIGH') countyStats[county].high_risk++;
-      if (s.risk_tier === 'LOW') countyStats[county].low_risk++;
+      if ((s.verdict || '').toLowerCase().includes('positive')) countyStats[county].positive++;
+      if ((s.verdict || '').toLowerCase().includes('negative')) countyStats[county].negative++;
+      if ((s.risk_tier || '').toUpperCase() === 'HIGH') countyStats[county].high_risk++;
+      if ((s.risk_tier || '').toUpperCase() === 'LOW') countyStats[county].low_risk++;
     }
 
     for (const v of vaccineList) {
@@ -60,18 +60,24 @@ export async function GET(request: NextRequest) {
     }
 
     const ageGroups: Record<string, number> = { '18-24': 0, '25-34': 0, '35-44': 0, '45-54': 0, '55+': 0 };
+    const ageGroupPositive: Record<string, number> = { '18-24': 0, '25-34': 0, '35-44': 0, '45-54': 0, '55+': 0 };
     for (const s of screenings) {
       const age = s.age || userMap.get(s.profile_id)?.age || 0;
-      if (age >= 18 && age <= 24) ageGroups['18-24']++;
-      else if (age >= 25 && age <= 34) ageGroups['25-34']++;
-      else if (age >= 35 && age <= 44) ageGroups['35-44']++;
-      else if (age >= 45 && age <= 54) ageGroups['45-54']++;
-      else if (age >= 55) ageGroups['55+']++;
+      let group: string | null = null;
+      if (age >= 18 && age <= 24) group = '18-24';
+      else if (age >= 25 && age <= 34) group = '25-34';
+      else if (age >= 35 && age <= 44) group = '35-44';
+      else if (age >= 45 && age <= 54) group = '45-54';
+      else if (age >= 55) group = '55+';
+      if (group) {
+        ageGroups[group]++;
+        if ((s.verdict || '').toLowerCase().includes('positive')) ageGroupPositive[group]++;
+      }
     }
 
     const verdictBreakdown: Record<string, number> = {};
     for (const s of screenings) {
-      const v = s.verdict || 'unknown';
+      const v = (s.verdict || 'unknown').toUpperCase();
       verdictBreakdown[v] = (verdictBreakdown[v] || 0) + 1;
     }
 
@@ -82,16 +88,27 @@ export async function GET(request: NextRequest) {
     }
 
     const monthlyTrends: Record<string, number> = {};
+    const monthlyPositive: Record<string, number> = {};
     const now = new Date();
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       monthlyTrends[key] = 0;
+      monthlyPositive[key] = 0;
     }
     for (const s of screenings) {
       const d = new Date(s.created_at);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      if (key in monthlyTrends) monthlyTrends[key]++;
+      if (key in monthlyTrends) {
+        monthlyTrends[key]++;
+        if ((s.verdict || '').toLowerCase().includes('positive')) monthlyPositive[key]++;
+      }
+    }
+
+    const genderDistribution: Record<string, number> = {};
+    for (const user of users || []) {
+      const gender = user.gender || 'Unknown';
+      genderDistribution[gender] = (genderDistribution[gender] || 0) + 1;
     }
 
     const vaccinatedUserIds = new Set(vaccineList.map((v) => v.user_id));
@@ -109,6 +126,9 @@ export async function GET(request: NextRequest) {
       verdictBreakdown,
       riskBreakdown,
       monthlyTrends,
+      monthlyPositive,
+      ageGroupPositive,
+      genderDistribution,
       vaccineCoverageByCounty: countyVaccine,
       overallTotals: {
         totalUsers: (users || []).length,

@@ -118,6 +118,7 @@
         {% endif %}
 
         <form method="POST" action="{{ url_for('provider_login') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="mb-3">
                 <label class="form-label">Email Address</label>
                 <input type="email" name="email" class="form-control" placeholder="doctor@example.com" required autofocus>

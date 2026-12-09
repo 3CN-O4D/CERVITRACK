@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireRole, forbidden } from '@/lib/api-auth';
+
+const ADMIN_ROLES = ['admin', 'national_admin', 'system_admin', 'super_admin'];
 
 export async function POST(request: NextRequest) {
   try {
-    const { admin_id, user_id, type } = await request.json();
+    const admin = await requireRole(request, ADMIN_ROLES);
+    if (!admin) return forbidden();
+    const { user_id, type } = await request.json();
 
     const { data: user, error: userErr } = await supabaseAdmin
       .from('users')
@@ -35,7 +40,7 @@ export async function POST(request: NextRequest) {
     const { data, error } = await supabaseAdmin
       .from('reports')
       .insert({
-        admin_id,
+        admin_id: admin.userId,
         user_id,
         type: type || 'screening',
         content,

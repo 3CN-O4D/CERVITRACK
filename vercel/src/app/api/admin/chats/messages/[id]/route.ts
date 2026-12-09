@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, hasConsentGrant, forbidden } from '@/lib/api-auth';
 
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getRequestUser(request);
     if (!user) return forbidden();
+    const { id } = await params;
     const { content } = await request.json();
     if (!content || !content.trim()) {
       return NextResponse.json({ error: 'content required' }, { status: 400 });
@@ -14,7 +15,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     const { data: msg } = await supabaseAdmin
       .from('chat_messages')
       .select('conversation_id, sender_id, deleted_at')
-      .eq('id', params.id)
+      .eq('id', id)
       .maybeSingle();
     if (!msg || msg.deleted_at) return forbidden();
     if (msg.sender_id !== user.userId) return forbidden();
@@ -31,7 +32,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     const { data, error } = await supabaseAdmin
       .from('chat_messages')
       .update({ content: content.trim(), edited_at: new Date().toISOString(), deleted_at: null })
-      .eq('id', params.id)
+      .eq('id', id)
       .select()
       .single();
 
@@ -42,15 +43,16 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getRequestUser(request);
     if (!user) return forbidden();
+    const { id } = await params;
 
     const { data: msg } = await supabaseAdmin
       .from('chat_messages')
       .select('conversation_id, sender_id')
-      .eq('id', params.id)
+      .eq('id', id)
       .maybeSingle();
     if (!msg) return forbidden();
     if (msg.sender_id !== user.userId) return forbidden();
@@ -67,7 +69,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     const { data, error } = await supabaseAdmin
       .from('chat_messages')
       .update({ content: '', deleted_at: new Date().toISOString() })
-      .eq('id', params.id)
+      .eq('id', id)
       .select()
       .single();
 

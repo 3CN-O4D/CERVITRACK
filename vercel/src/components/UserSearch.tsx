@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { apiFetch } from '@/lib/api-fetch';
 
 interface User {
   id: string;
@@ -23,13 +24,13 @@ export default function UserSearch({ onSelect, placeholder = 'Search by name, em
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const search = useCallback(async (q: string) => {
     if (q.length < 2) { setResults([]); setOpen(false); return; }
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/users?search=${encodeURIComponent(q)}`);
+      const res = await apiFetch(`/api/admin/users?search=${encodeURIComponent(q)}`);
       if (res.ok) {
         const json = await res.json();
         setResults(json.users || json || []);
@@ -106,7 +107,7 @@ export default function UserSearch({ onSelect, placeholder = 'Search by name, em
       )}
       {open && query.length >= 2 && results.length === 0 && !loading && (
         <div className="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg p-4 text-center text-sm text-gray-400">
-          No users found for "{query}"
+          No users found for &quot;{query}&quot;
         </div>
       )}
     </div>

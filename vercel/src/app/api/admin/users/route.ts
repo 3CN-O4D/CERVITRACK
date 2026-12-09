@@ -1,11 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { forbidden, requireRole } from '@/lib/api-auth';
 
 export async function GET(request: NextRequest) {
   try {
+    const user = await requireRole(request, [
+      'admin',
+      'national_admin',
+      'system_admin',
+      'county_admin',
+    ]);
+    if (!user) return forbidden();
+
     const county = request.nextUrl.searchParams.get('county');
     let query = supabaseAdmin.from('users').select('*').order('created_at', { ascending: false });
-    if (county) query = query.eq('county', county);
+    if (user.role === 'county_admin') {
+      const { data: profile, error: profileError } = await supabaseAdmin
+        .from('users')
+        .select('county')
+        .eq('id', user.userId)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      if (!profile?.county) return forbidden();
+      query = query.eq('county', profile.county);
+    } else if (county) {
+      query = query.eq('county', county);
+    }
+
     const { data: users, error } = await query;
 
     if (error) throw error;

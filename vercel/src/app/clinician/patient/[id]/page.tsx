@@ -46,8 +46,8 @@ interface Appointment {
   facility_name: string;
 }
 
-export default function ClinicianPatientProfile({ params }: { params: { id: string } }) {
-  const { id } = params;
+export default function ClinicianPatientProfile({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
   const [patient, setPatient] = useState<PatientData | null>(null);
   const [screenings, setScreenings] = useState<Screening[]>([]);
   const [vaccines, setVaccines] = useState<Vaccine[]>([]);

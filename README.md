@@ -5,34 +5,47 @@
 ## Quick Start
 
 ```bash
-# Start the Flask API backend
-cd backend
-source venv/bin/activate
-python3 app.py            # http://0.0.0.0:5000
+# Start the Next.js API and web application
+cd vercel
+npm ci
+# Copy .env.example to .env.local and configure the Supabase values first.
+npm run dev                # http://localhost:3000
 
-# Start the Admin Web Portal (separate terminal)
+# Start the Flask admin portal (separate terminal, Windows PowerShell)
 cd admin
-source ../backend/venv/bin/activate
-python3 app.py            # http://0.0.0.0:5001
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+Copy-Item .env.example .env
+# Set SUPABASE_URL, SUPABASE_ANON_KEY, and API_BASE_URL in .env.
+python app.py              # http://127.0.0.1:5001
 
-# Start Expo dev server (another terminal)
-npx expo start            # Expo Go / web / APK
+# Start the Expo app if needed (another terminal)
+npm install
+npx expo start
 ```
 
 - **Mobile APK**: `npx eas build --platform android --profile preview`
-- **Admin login**: `admin@cervitrack.com` / `admin123`
-- **OTP simulation**: Any 6 digits accepted
-- **Backend API**: `http://192.168.193.168:5000` (ZeroTier VPN)
+- **Next.js validation**: run `npm run lint` and `npm run build` from `vercel/`.
+- Admin login uses a Supabase-authenticated account with an authorized admin role; no demo credentials are provided.
+- `backend/` is the legacy Flask/SQLite API. The admin portal uses the authenticated Next.js API backed by Supabase.
+
+### Admin portal production configuration
+
+The Flask admin portal requires `SECRET_KEY` (at least 32 characters), `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `API_BASE_URL`, and `REDIS_URL` when `APP_ENV=production`. The Supabase URL and API base URL must use HTTPS. Keep the Supabase service-role key exclusively on the Next.js server. Do not deploy the legacy Flask API publicly unless its authentication and data migration are addressed separately.
+
+For production, run the Flask application with a WSGI server such as `waitress-serve --host=127.0.0.1 --port=5001 app:app` from the `admin` directory and place it behind an HTTPS reverse proxy. The development `python app.py` server is not intended for production traffic.
 
 ## Tech Stack
 
 | Layer | Technology |
 |-------|-----------|
-| Mobile | Expo SDK 46, React Native 0.85, TypeScript 6 |
+| Mobile | Expo SDK 57, React Native 0.86, TypeScript 6 |
 | Navigation | @react-navigation/native (bottom tabs + stacks) |
 | State | React Context (Auth, Theme, Language, Notifications) |
 | i18n | i18next + react-i18next (English / Swahili) |
-| Backend | Python 3, Flask, SQLite (WAL mode) |
+| API / data | Next.js API routes + Supabase |
+| Legacy API | Python 3, Flask, SQLite (WAL mode) |
 | Admin Web | Flask + Jinja2 + Bootstrap 5 |
 | Build | EAS Build (Android APK) |
 | Network | ZeroTier VPN (192.168.193.168) |
@@ -90,7 +103,9 @@ cervitrack/
 │   └── chats.db              # SQLite (conversations, messages)
 │
 ├── admin/
-│   ├── app.py                # Flask web portal (497 lines, 17 routes)
+│   ├── app.py                # Flask portal using Supabase auth and Next.js API
+│   ├── requirements.txt      # Admin portal Python dependencies
+│   ├── .env.example          # Local admin configuration template
 │   └── templates/
 │       ├── base.html         # Layout: sidebar, topbar, dark mode support
 │       ├── login.html
@@ -119,12 +134,7 @@ cervitrack/
 
 ## Live Demo Setup
 
-1. Install [ZeroTier](https://www.zerotier.com/) on laptop and phone
-2. Join the same network on both devices
-3. Start backend: `cd backend && source venv/bin/activate && python3 app.py`
-4. Start admin: `cd admin && source ../backend/venv/bin/activate && python3 app.py`
-5. Build APK: `npx eas build --platform android --profile preview`
-6. Install APK on phone, open via ZeroTier IP `192.168.193.168:5000`
+Configure the Next.js and admin environment variables as described above before exposing the services. The legacy ZeroTier demo instructions and hard-coded demo login have been removed because they do not represent the authenticated production setup.
 
 ## License
 

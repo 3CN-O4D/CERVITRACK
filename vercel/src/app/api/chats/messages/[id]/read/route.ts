@@ -2,14 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, ownsPatientRow, hasConsentGrant, isChatContact, forbidden } from '@/lib/api-auth';
 
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getRequestUser(request);
     if (!user) return forbidden();
+    const { id } = await params;
     const { data: msg } = await supabaseAdmin
       .from('chat_messages')
       .select('conversation_id')
-      .eq('id', params.id)
+      .eq('id', id)
       .maybeSingle();
     if (!msg) return forbidden();
     const { data: conv } = await supabaseAdmin
@@ -26,7 +27,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
     const { data, error } = await supabaseAdmin
       .from('chat_messages')
       .update({ status: 'read' })
-      .eq('id', params.id)
+      .eq('id', id)
       .select()
       .single();
 

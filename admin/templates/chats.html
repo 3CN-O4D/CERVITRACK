@@ -19,7 +19,11 @@
             {% if conversations %}
                 {% for conv in conversations %}
                 <div class="conversation-item p-3 border-bottom d-flex align-items-center {% if selected_conv_id == conv.id|string %}selected{% endif %}"
-                     onclick="selectConversation('{{ conv.id }}', '{{ conv.user_name|e }}', '{{ conv.contact_name|e }}', '{{ conv.user_id }}')"
+                     data-conv-id="{{ conv.id }}"
+                     data-user-name="{{ conv.user_name }}"
+                     data-contact-name="{{ conv.contact_name }}"
+                     data-user-id="{{ conv.user_id }}"
+                     onclick="selectConversation(this)"
                      style="cursor: pointer; transition: background 0.15s;">
                     <div class="avatar-sm rounded-circle d-flex align-items-center justify-content-center text-white fw-bold me-3 flex-shrink-0"
                          style="width: 48px; height: 48px; font-size: 16px; background: {% if conv.online %}#25D366{% else %}#bbb{% endif %};">
@@ -103,7 +107,7 @@
                         <label class="form-label">Assign Staff</label>
                         <select name="contact_id" class="form-select" required>
                             <option value="">-- Choose staff --</option>
-                            {% for u in users if u.role in ('nurse','admin','chw') %}
+                            {% for u in contacts %}
                             <option value="{{ u.id }}">{{ u.name }} ({{ u.role|capitalize }})</option>
                             {% endfor %}
                         </select>
@@ -134,7 +138,11 @@ function scrollToBottom() {
     if (el) el.scrollTop = el.scrollHeight;
 }
 
-function selectConversation(convId, userName, contactName, userId) {
+function selectConversation(item) {
+    const convId = item.dataset.convId;
+    const userName = item.dataset.userName;
+    const contactName = item.dataset.contactName;
+    const userId = item.dataset.userId;
     activeConvId = convId;
     activeUserId = userId;
     document.getElementById('activeConvId').value = convId;
@@ -151,7 +159,7 @@ function selectConversation(convId, userName, contactName, userId) {
     const profileLink = document.getElementById('viewProfileLink');
     if (userId) {
         profileLink.style.display = 'inline-flex';
-        profileLink.href = '/user/' + userId;
+        profileLink.href = '/user/' + encodeURIComponent(userId);
     } else {
         profileLink.style.display = 'none';
     }
@@ -169,7 +177,11 @@ function selectConversation(convId, userName, contactName, userId) {
 
 function loadMessages(convId, silent) {
     fetch(`/api/chats?conversation_id=${convId}`)
-        .then(r => r.json())
+        .then(async r => {
+            const data = await r.json();
+            if (!r.ok) throw new Error(data.error || 'Unable to load messages');
+            return data;
+        })
         .then(messages => {
             if (!silent) renderMessages(messages);
             else {
@@ -178,7 +190,13 @@ function loadMessages(convId, silent) {
                 if (messages.length !== existing.length) renderMessages(messages);
             }
         })
-        .catch(() => {});
+        .catch(error => {
+            console.error('Unable to load chat messages:', error);
+            if (!silent) {
+                document.getElementById('chatMessages').textContent =
+                    'Unable to load messages. Please try again.';
+            }
+        });
 }
 
 function renderMessages(messages) {
@@ -196,11 +214,11 @@ function renderMessages(messages) {
         const showAvatar = !isStaff && (!prevMsg || prevMsg.sender_type === 'staff');
         div.innerHTML = `
             <div class="d-flex ${isStaff ? '' : 'flex-row-reverse'}" style="max-width: 75%;">
-                ${showAvatar ? '<div class="avatar-xs rounded-circle d-flex align-items-center justify-content-center text-white fw-bold me-2 mt-1 flex-shrink-0" style="width: 28px; height: 28px; font-size: 10px; background: #25D366;">' + (messages[0]?.sender_name?.[0] || '?') + '</div>' : '<div style="width: 36px;" class="flex-shrink-0"></div>'}
+                ${showAvatar ? '<div class="avatar-xs rounded-circle d-flex align-items-center justify-content-center text-white fw-bold me-2 mt-1 flex-shrink-0" style="width: 28px; height: 28px; font-size: 10px; background: #25D366;">' + escapeHtml(messages[0]?.sender_name?.[0] || '?') + '</div>' : '<div style="width: 36px;" class="flex-shrink-0"></div>'}
                 <div class="p-2 px-3 rounded-3 ${isStaff ? 'bg-white' : 'bg-white'}" style="box-shadow: 0 1px 1px rgba(0,0,0,0.05); ${isStaff ? '' : 'border-top-right-radius: 4px !important;'}">
                     <div style="font-size: 14px; color: #111b21;">${escapeHtml(m.content || '')}</div>
                     <div class="d-flex justify-content-end align-items-center gap-1" style="margin-top: 2px;">
-                        <small style="font-size: 11px; color: #667781;">${m.created_at ? m.created_at.slice(11, 16) : ''}</small>
+                        <small style="font-size: 11px; color: #667781;">${escapeHtml(m.created_at ? m.created_at.slice(11, 16) : '')}</small>
                         ${m.status === 'read' ? '<small style="color: #53bdeb; font-size: 11px;">✓✓</small>' : ''}
                         ${m.status === 'delivered' ? '<small style="color: #8696a0; font-size: 11px;">✓✓</small>' : ''}
                         ${m.status === 'sent' || !m.status ? '<small style="color: #8696a0; font-size: 11px;">✓</small>' : ''}
@@ -244,9 +262,20 @@ function sendMessage(e) {
 
     fetch('/api/chats/send', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversation_id: parseInt(convId), content, sender_id: 0 }),
-    }).then(r => r.json()).catch(() => {});
+        headers: window.cerviCsrfHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ conversation_id: convId, content }),
+    }).then(async r => {
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Unable to send message');
+    }).catch(error => {
+        console.error('Unable to send chat message:', error);
+        input.value = content;
+        div.remove();
+        const notice = document.createElement('div');
+        notice.className = 'alert alert-danger';
+        notice.textContent = 'Message was not sent. Please try again.';
+        container.prepend(notice);
+    });
 
     return false;
 }
@@ -259,7 +288,8 @@ function escapeHtml(text) {
 
 {% if selected_conv_id %}
 document.addEventListener('DOMContentLoaded', function() {
-    selectConversation('{{ selected_conv_id }}', '{{ selected_user_name|e }}', '{{ selected_contact_name|e }}', '{{ selected_user_id }}');
+    const selected = document.querySelector('.conversation-item.selected');
+    if (selected) selectConversation(selected);
 });
 {% endif %}
 </script>

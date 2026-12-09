@@ -3,7 +3,8 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, hasConsentGrant, forbidden } from '@/lib/api-auth';
 
 const STAFF_ROLES = [
-  'clinician', 'officer', 'county_officer', 'lab_staff', 'admin', 'super_admin', 'staff',
+  'clinician', 'provider', 'officer', 'county_officer', 'lab_staff', 'admin',
+  'national_admin', 'system_admin', 'super_admin', 'staff',
 ];
 
 function publicPatientRecord(user: any) {
@@ -20,9 +21,9 @@ function publicPatientRecord(user: any) {
   };
 }
 
-export async function GET(request: NextRequest, { params }: { params: { id: string } }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { id } = params;
+    const { id } = await params;
     const user = await getRequestUser(request);
     if (!user) return forbidden();
 

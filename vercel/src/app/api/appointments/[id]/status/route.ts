@@ -6,11 +6,12 @@ const VALID_STATUSES = ['upcoming', 'completed', 'cancelled'];
 
 export async function PUT(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const user = await getRequestUser(request);
     if (!user) return forbidden();
+    const { id } = await params;
     const body = await request.json();
     const { status } = body;
 
@@ -21,14 +22,14 @@ export async function PUT(
     const { data: existing } = await supabaseAdmin
       .from('appointments')
       .select('user_id')
-      .eq('id', params.id)
+      .eq('id', id)
       .maybeSingle();
     if (!ownsPatientRow(user, existing?.user_id)) return forbidden();
 
     const { data: appointment, error } = await supabaseAdmin
       .from('appointments')
       .update({ status })
-      .eq('id', params.id)
+      .eq('id', id)
       .select()
       .single();
 

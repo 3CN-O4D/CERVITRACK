@@ -2,13 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, requireRole, forbidden } from '@/lib/api-auth';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const VALID_STATUSES = ['pending', 'upcoming', 'completed', 'cancelled'];
 
-export async function PUT(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const user = await getRequestUser(request);
-    if (!user || !['admin', 'super_admin'].includes(user.role)) return forbidden();
+    if (!user || !['admin', 'national_admin', 'system_admin', 'super_admin'].includes(user.role)) return forbidden();
 
     const { id } = await params;
     if (!id || !UUID_RE.test(String(id))) {

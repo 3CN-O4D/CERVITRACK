@@ -6,8 +6,9 @@ function isAdmin(user: any) {
   return ['admin', 'national_admin', 'system_admin', 'county_admin', 'facility_admin'].includes(user.role);
 }
 
-export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params;
     const user = await getRequestUser(request);
     if (!user || !isAdmin(user)) return forbidden();
 
@@ -21,7 +22,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     const { data, error } = await supabaseAdmin
       .from('articles')
       .update({ ...patch, last_updated: new Date().toISOString() })
-      .eq('id', params.id)
+      .eq('id', id)
       .select()
       .single();
 
@@ -32,15 +33,16 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
   }
 }
 
-export async function DELETE(request: NextRequest, { params }: { params: { id: string } }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const { id } = await params;
     const user = await getRequestUser(request);
     if (!user || !isAdmin(user)) return forbidden();
 
     const { error } = await supabaseAdmin
       .from('articles')
       .delete()
-      .eq('id', params.id);
+      .eq('id', id);
 
     if (error) throw error;
     return NextResponse.json({ ok: true });

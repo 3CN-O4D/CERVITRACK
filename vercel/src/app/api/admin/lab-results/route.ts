@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
+import { requireRole, forbidden } from '@/lib/api-auth';
+
+const ADMIN_ROLES = ['admin', 'national_admin', 'system_admin', 'super_admin'];
 
 export async function GET(request: NextRequest) {
   try {
+    const admin = await requireRole(request, ADMIN_ROLES);
+    if (!admin) return forbidden();
+
     const { data, error } = await supabaseAdmin
       .from('lab_results')
       .select('*, users:user_id(name, email)')
@@ -10,6 +16,40 @@ export async function GET(request: NextRequest) {
 
     if (error) throw error;
     return NextResponse.json(data);
+  } catch (error) {
+    return NextResponse.json({ error: (error as Error).message }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const admin = await requireRole(request, ADMIN_ROLES);
+    if (!admin) return forbidden();
+
+    const { user_id, patient_name, result, notes } = await request.json();
+    if (!user_id || !patient_name || !result) {
+      return NextResponse.json(
+        { error: 'user_id, patient_name, and result are required' },
+        { status: 400 }
+      );
+    }
+
+    const { data: patient, error: patientError } = await supabaseAdmin
+      .from('users')
+      .select('id')
+      .eq('id', user_id)
+      .eq('role', 'patient')
+      .maybeSingle();
+    if (patientError) throw patientError;
+    if (!patient) return NextResponse.json({ error: 'Patient not found' }, { status: 404 });
+
+    const { data, error } = await supabaseAdmin
+      .from('lab_results')
+      .insert({ user_id, patient_name, result, notes: notes || null })
+      .select()
+      .single();
+    if (error) throw error;
+    return NextResponse.json(data, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }

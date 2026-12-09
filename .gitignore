@@ -50,6 +50,9 @@ backend/venv
 backend/__pycache__
 backend/*.db
 backend/uploads
+admin/.venv/
+admin/__pycache__/
+admin/instance/
 
 # Database files
 *.db
