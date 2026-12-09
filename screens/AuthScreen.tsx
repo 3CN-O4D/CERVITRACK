@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -23,7 +23,7 @@ import { getCountyNames, getSubCounties, getWards } from '../data/kenya';
 
 
 type AuthMode = 'phone' | 'email';
-type RegStep = 'info' | 'otp';
+type RegStep = 'info' | 'email_sent';
 
 export default function AuthScreen() {
   const { colors } = useTheme();
@@ -47,28 +47,8 @@ export default function AuthScreen() {
 
   const [regStep, setRegStep] = useState<RegStep>('info');
 
-  const [otp, setOtp] = useState(['', '', '', '', '', '']);
-  const otpRefs = useRef<(TextInput | null)[]>([]);
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-
-  const handleOtpChange = (index: number, value: string) => {
-    const arr = [...otp];
-    if (value.length > 1) return;
-    arr[index] = value;
-    setOtp(arr);
-    if (value && index < 5) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyPress = (index: number, key: string) => {
-    if (key === 'Backspace') {
-      const arr = [...otp];
-      if (!arr[index] && index > 0) {
-        otpRefs.current[index - 1]?.focus();
-      }
-    }
-  };
 
   const handleLoginPhone = async () => {
     setError('');
@@ -84,7 +64,7 @@ export default function AuthScreen() {
     }
   };
 
-  const handleVerifyOtp = async () => {
+  const handleRegisterSubmit = async () => {
     setLoading(true);
     setError('');
     const locParts = [county, subCounty, ward].filter(Boolean);
@@ -93,7 +73,7 @@ export default function AuthScreen() {
       name: name.trim(),
       email: email.trim() || `${phone.trim()}@cervitrack.app`,
       phone: phone.trim(),
-      password: password || 'default123',
+      password,
       role: 'patient',
       location: locStr,
       photo: photoUri,
@@ -113,8 +93,8 @@ export default function AuthScreen() {
     setLoading(false);
     if (!result.success) {
       setError(result.error || 'Registration failed');
-      setOtp(['', '', '', '', '', '']);
-      otpRefs.current[0]?.focus();
+    } else if (result.pendingVerification) {
+      setRegStep('email_sent');
     }
   };
 
@@ -138,8 +118,15 @@ export default function AuthScreen() {
       setError('Name, email, phone and county are required');
       return;
     }
-    setRegStep('otp');
-    setTimeout(() => otpRefs.current[0]?.focus(), 100);
+    if (!password || password.length < 6) {
+      setError('Password must be at least 6 characters');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match');
+      return;
+    }
+    void handleRegisterSubmit();
   };
 
   const pickPhoto = async () => {
@@ -159,39 +146,14 @@ export default function AuthScreen() {
     }
   };
 
-  const handleResendOtp = () => {
-    setOtp(['', '', '', '', '', '']);
-    Alert.alert('OTP Sent', 'A new 6-digit code has been sent to your phone.');
-    otpRefs.current[0]?.focus();
-  };
-
   const switchTab = (t: 'login' | 'register') => {
     setTab(t);
     setError('');
     setRegStep('info');
-    setOtp(['', '', '', '', '', '']);
+    setConfirmPassword('');
   };
 
   const s = styles(colors);
-
-  const renderOtpBoxes = () => {
-    return (
-      <View style={s.otpRow}>
-        {otp.map((digit, i) => (
-          <TextInput
-            key={i}
-            ref={(el) => { otpRefs.current[i] = el; }}
-            style={[s.otpBox, { borderColor: digit ? colors.primary : colors.border, color: colors.text }]}
-            keyboardType="number-pad"
-            maxLength={1}
-            value={digit}
-            onChangeText={(v) => handleOtpChange(i, v)}
-            onKeyPress={({ nativeEvent }) => handleOtpKeyPress(i, nativeEvent.key)}
-          />
-        ))}
-      </View>
-    );
-  };
 
   const renderLoginPhone = () => (
     <>
@@ -203,6 +165,36 @@ export default function AuthScreen() {
         value={phone}
         onChangeText={setPhone}
         keyboardType="phone-pad"
+      />
+
+      <Text style={s.fieldLabel}>Password</Text>
+      <View style={s.passwordRow}>
+        <TextInput
+          style={s.inputPassword}
+          placeholder="Create a password"
+          placeholderTextColor={colors.textSecondary}
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+        />
+        <TouchableOpacity
+          onPress={() => setShowPassword(!showPassword)}
+          style={{ position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' }}
+        >
+          <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={20} color={colors.textSecondary} />
+        </TouchableOpacity>
+      </View>
+
+      <Text style={s.fieldLabel}>Confirm Password</Text>
+      <TextInput
+        style={s.input}
+        placeholder="Re-enter your password"
+        placeholderTextColor={colors.textSecondary}
+        value={confirmPassword}
+        onChangeText={setConfirmPassword}
+        secureTextEntry
+        autoCapitalize="none"
       />
       <View style={s.passwordRow}>
         <TextInput
@@ -397,31 +389,16 @@ export default function AuthScreen() {
     </>
   );
 
-  const renderRegisterOtp = () => (
+  const renderRegisterEmailSent = () => (
     <>
       <View style={s.otpInfo}>
         <MaterialCommunityIcons name="shield-check-outline" size={40} color={colors.primary} />
-        <Text style={s.otpInfoTitle}>Verify Your Phone</Text>
-        <Text style={s.otpInfoText}>Enter the 6-digit code sent to {phone}</Text>
+        <Text style={s.otpInfoTitle}>Verify Your Email</Text>
+        <Text style={s.otpInfoText}>A verification link was sent to {email}. Open it to activate your account, then return here to sign in.</Text>
       </View>
-      {renderOtpBoxes()}
-      <TouchableOpacity
-        style={[s.submitBtn, loading && s.submitBtnDisabled]}
-        onPress={handleVerifyOtp}
-        disabled={loading || otp.join('').length < 6}
-      >
-        {loading ? (
-          <ActivityIndicator color="#FFF" />
-        ) : (
-          <Text style={s.submitBtnText}>Verify & Create Account</Text>
-        )}
-      </TouchableOpacity>
-      <TouchableOpacity onPress={handleResendOtp} style={s.resendBtn}>
-        <Text style={s.resendLink}>Resend OTP</Text>
-      </TouchableOpacity>
       <TouchableOpacity
         style={s.backLink}
-        onPress={() => { setRegStep('info'); setOtp(['', '', '', '', '', '']); }}
+        onPress={() => { setRegStep('info'); setPassword(''); setConfirmPassword(''); }}
       >
         <Text style={s.backLinkText}>Back to registration form</Text>
       </TouchableOpacity>
@@ -429,7 +406,7 @@ export default function AuthScreen() {
   );
 
   const renderRegister = () => (
-    regStep === 'info' ? renderRegisterInfo() : renderRegisterOtp()
+    regStep === 'info' ? renderRegisterInfo() : renderRegisterEmailSent()
   );
 
   return (

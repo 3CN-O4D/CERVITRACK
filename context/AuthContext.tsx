@@ -14,7 +14,7 @@ interface AuthContextType {
   deleteAccount: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   loginByPhone: (phone: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  register: (name: string, email: string, phone: string, password: string, role: string, location?: string, county?: string, subCounty?: string, ward?: string, photoUri?: string) => Promise<{ success: boolean; error?: string }>;
+  register: (name: string, email: string, phone: string, password: string, role: string, location?: string, county?: string, subCounty?: string, ward?: string, photoUri?: string) => Promise<{ success: boolean; pendingVerification?: boolean; error?: string }>;
   updateProfile: (updates: Partial<User>) => Promise<{ success: boolean; error?: string }>;
   logout: () => Promise<void>;
 }
@@ -107,6 +107,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (profile) {
             setUser(mapSupabaseUser(session.user, profile));
             saveUserToLocal(profile);
+          } else {
+            const metadata = session.user.user_metadata as any;
+            const pendingProfile = {
+              id: session.user.id,
+              name: metadata?.name ?? session.user.email?.split('@')[0] ?? 'User',
+              email: session.user.email ?? '',
+              phone: metadata?.phone ?? '',
+              role: metadata?.role ?? 'patient',
+              photo: metadata?.photo ?? null,
+              county: metadata?.county ?? '',
+              sub_county: metadata?.sub_county ?? '',
+              ward: metadata?.ward ?? '',
+              consent_terms: metadata?.consent_terms ?? true,
+              consent_medical: metadata?.consent_medical ?? true,
+              consent_at: metadata?.consent_at ?? new Date().toISOString(),
+              created_at: new Date().toISOString(),
+            };
+            const { data: createdProfile } = await supabase
+              .from('users')
+              .upsert(pendingProfile, { onConflict: 'id' })
+              .select('*')
+              .maybeSingle();
+            if (createdProfile) {
+              setUser(mapSupabaseUser(session.user, createdProfile));
+              saveUserToLocal(createdProfile);
+            }
           }
           // Sync consent if accepted locally but not in Supabase
           const consentVal = await getItem(CONSENT_KEY);
@@ -262,13 +288,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return { success: false, error: error?.message ?? 'Registration failed' };
         }
 
-        // If email confirmation is required, signIn directly so user doesn't hang
         if (!data.session) {
-          const { error: signInErr } = await supabase.auth.signInWithPassword({ email, password });
-          if (signInErr) {
-            // User created but needs email confirmation — tell them
-            return { success: false, error: 'Account created. Check your email to verify, then sign in.' };
-          }
+          return {
+            success: true,
+            pendingVerification: true,
+          };
         }
 
         // Create profile row in users table
