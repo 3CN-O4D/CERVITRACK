@@ -54,8 +54,8 @@ export default function AdminUsersPage() {
       let url = '/api/admin/users';
       if (f === 'at-risk') url = '/api/admin/users/at-risk';
       if (f === 'healthy') url = '/api/admin/users/healthy';
-      const res = await apiFetch(url);
-      const json = await res.json();
+      const res = await apiFetch(url, { cache: 'no-store' });
+      const json = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(json.error || `Failed to load users (${res.status})`);
       }
