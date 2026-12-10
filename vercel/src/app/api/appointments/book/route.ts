@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
       const { data: clinicianUser } = await supabaseAdmin
         .from('users')
         .select('id')
-        .eq('email', provider.email)
+        .ilike('email', provider.email)
         .maybeSingle();
       clinicianUserId = clinicianUser?.id ?? null;
     }

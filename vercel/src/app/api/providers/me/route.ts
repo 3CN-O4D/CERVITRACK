@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
     const { data, error } = await supabaseAdmin
       .from('providers')
       .select('id, name, email, specialty, hospital, approval_status')
-      .eq('email', user.email)
+      .ilike('email', user.email)
       .maybeSingle();
 
     if (error) throw error;

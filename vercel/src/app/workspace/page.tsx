@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase-browser';
 import PatientSearch from '@/components/PatientSearch';
+import AuthGuard from '@/components/AuthGuard';
 
 interface Patient {
   id: string;
@@ -56,7 +57,12 @@ export default function WorkspaceDashboard() {
   const [providerId, setProviderId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'patients' | 'screenings' | 'new-screening' | 'appointments'>('patients');
+  const [tab, setTab] = useState<'dashboard' | 'patients' | 'screenings' | 'new-screening' | 'appointments'>('dashboard');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [doctorName, setDoctorName] = useState('');
+  const [doctorEmail, setDoctorEmail] = useState('');
+  const [doctorHospital, setDoctorHospital] = useState('');
+  const [doctorSpecialty, setDoctorSpecialty] = useState('');
   const [search, setSearch] = useState('');
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
 
@@ -85,9 +91,16 @@ export default function WorkspaceDashboard() {
   async function checkAuth() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
-      router.push('/auth?redirect=/workspace');
+      router.push('/login/clinician');
       return;
     }
+    const { data: profile } = await supabase
+      .from('users')
+      .select('name, email')
+      .eq('id', session.user.id)
+      .maybeSingle();
+    setDoctorName(profile?.name || session.user.user_metadata?.name || 'Clinician');
+    setDoctorEmail(profile?.email || session.user.email || '');
   }
 
   async function fetchData() {
@@ -98,6 +111,9 @@ export default function WorkspaceDashboard() {
       if (providerRes.ok) {
         const provider = await providerRes.json();
         linkedProviderId = provider?.id || '';
+        if (provider?.name) setDoctorName(provider.name);
+        if (provider?.hospital) setDoctorHospital(provider.hospital);
+        if (provider?.specialty) setDoctorSpecialty(provider.specialty);
       }
       setProviderId(linkedProviderId);
       const [patientsRes, screeningsRes, appointmentsRes] = await Promise.all([
@@ -115,7 +131,7 @@ export default function WorkspaceDashboard() {
       }
       if (appointmentsRes.ok) {
         const d = await appointmentsRes.json();
-        setAppointments(d.appointments || d.data || []);
+        setAppointments(Array.isArray(d) ? d : d.appointments || d.data || []);
       }
     } catch {
       setError('Failed to load data');
@@ -146,6 +162,13 @@ export default function WorkspaceDashboard() {
     return screenings.filter(s => s.profile_id === selectedPatient.id)
       .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   }, [screenings, selectedPatient]);
+
+  const upcomingAppointments = useMemo(
+    () => appointments
+      .filter((appointment) => appointment.status === 'upcoming' || appointment.status === 'pending')
+      .sort((a, b) => new Date(`${a.date}T${a.time || '00:00'}`).getTime() - new Date(`${b.date}T${b.time || '00:00'}`).getTime()),
+    [appointments]
+  );
 
   async function handleNewScreening(e: React.FormEvent) {
     e.preventDefault();
@@ -221,7 +244,17 @@ export default function WorkspaceDashboard() {
     }
   }
 
-  const tabs = [
+  async function handleLogout() {
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) {
+      setError('Unable to sign out. Please try again.');
+      return;
+    }
+    router.push('/login/clinician');
+  }
+
+  const tabs: { key: typeof tab; label: string; icon: string }[] = [
+    { key: 'dashboard', label: 'Dashboard', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
     { key: 'patients', label: 'Patients', icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z' },
     { key: 'screenings', label: 'Screenings', icon: 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { key: 'new-screening', label: 'New Screening', icon: 'M12 4.5v15m7.5-7.5h-15' },
@@ -229,36 +262,112 @@ export default function WorkspaceDashboard() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-emerald-700 text-white px-6 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="text-lg font-bold">CerviTrack</Link>
-            <span className="text-emerald-300">|</span>
-            <span className="text-sm font-medium text-emerald-200">Clinician Workspace</span>
+    <AuthGuard allowedRoles={['clinician', 'provider']} redirectTo="/login/clinician">
+    <div className="min-h-screen bg-slate-50 lg:flex">
+      {menuOpen && <button aria-label="Close navigation" onClick={() => setMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-emerald-950 text-white transition-transform duration-200 lg:static lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+        <div className="flex h-16 items-center gap-3 border-b border-white/10 px-6">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 font-bold">C</div>
+          <div>
+            <div className="font-bold">CerviTrack</div>
+            <div className="text-xs text-emerald-300">Clinician workspace</div>
           </div>
-          <Link href="/" className="text-sm text-emerald-200 hover:text-white">Home</Link>
         </div>
-      </header>
-
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        <div className="flex gap-2 mb-6 overflow-x-auto">
+        <nav className="flex-1 space-y-1 px-3 py-5">
           {tabs.map(t => (
-            <button key={t.key} onClick={() => setTab(t.key as any)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-                tab === t.key ? 'bg-emerald-700 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'
+            <button key={t.key} onClick={() => { setTab(t.key); setMenuOpen(false); }}
+              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+                tab === t.key ? 'bg-emerald-700 text-white' : 'text-emerald-100 hover:bg-white/10'
               }`}>
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+              <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" d={t.icon} />
               </svg>
               {t.label}
+              {t.key === 'appointments' && upcomingAppointments.length > 0 && (
+                <span className="ml-auto rounded-full bg-emerald-500 px-2 py-0.5 text-xs">{upcomingAppointments.length}</span>
+              )}
             </button>
           ))}
+        </nav>
+        <div className="border-t border-white/10 p-4">
+          <div className="mb-3 rounded-lg bg-white/5 p-3">
+            <div className="truncate text-sm font-semibold">{doctorName || 'Clinician'}</div>
+            <div className="truncate text-xs text-emerald-300">{doctorSpecialty || 'Healthcare provider'}</div>
+            {doctorHospital && <div className="mt-1 truncate text-xs text-emerald-200">{doctorHospital}</div>}
+            {doctorEmail && <div className="mt-1 truncate text-xs text-emerald-400">{doctorEmail}</div>}
+          </div>
+          <button onClick={handleLogout} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-emerald-100 hover:bg-white/10">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0013.5 3h-6A2.25 2.25 0 005.25 5.25v13.5A2.25 2.25 0 007.5 21h6a2.25 2.25 0 002.25-2.25V15m3-3H9m0 0l3-3m-3 3l3 3" />
+            </svg>
+            Log out
+          </button>
         </div>
+      </aside>
+
+      <div className="min-w-0 flex-1">
+      <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-gray-200 bg-white px-4 sm:px-6">
+        <div className="flex items-center gap-3">
+          <button aria-label="Open navigation" onClick={() => setMenuOpen(true)} className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+            </svg>
+          </button>
+          <div>
+            <h1 className="font-semibold text-gray-900">{tabs.find(t => t.key === tab)?.label || 'Dashboard'}</h1>
+            <p className="hidden text-xs text-gray-500 sm:block">Welcome, {doctorName || 'Clinician'}</p>
+          </div>
+        </div>
+        <Link href="/" className="text-sm font-medium text-emerald-700 hover:text-emerald-900">Home</Link>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
 
         {error && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl mb-6 text-sm">{error}</div>}
         {formSuccess && <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-xl mb-6 text-sm">{formSuccess}</div>}
         {formError && <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl mb-6 text-sm">{formError}</div>}
+
+        {tab === 'dashboard' && (
+          <div className="space-y-6">
+            <section className="rounded-2xl bg-gradient-to-r from-emerald-800 to-teal-700 p-6 text-white sm:p-8">
+              <p className="text-sm text-emerald-100">Clinician dashboard</p>
+              <h2 className="mt-1 text-2xl font-bold">Welcome back, {doctorName || 'Clinician'}</h2>
+              <p className="mt-2 text-sm text-emerald-100">
+                {[doctorSpecialty, doctorHospital].filter(Boolean).join(' · ') || doctorEmail || 'Your clinical workspace'}
+              </p>
+            </section>
+            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { label: 'Patients', value: patients.length },
+                { label: 'Upcoming appointments', value: upcomingAppointments.length },
+                { label: 'Screenings recorded', value: screenings.length },
+                { label: 'Pending requests', value: upcomingAppointments.filter(a => a.status === 'pending').length },
+              ].map(metric => (
+                <div key={metric.label} className="rounded-xl border border-gray-200 bg-white p-5">
+                  <div className="text-sm text-gray-500">{metric.label}</div>
+                  <div className="mt-2 text-3xl font-semibold text-gray-900">{metric.value}</div>
+                </div>
+              ))}
+            </section>
+            <section className="rounded-xl border border-gray-200 bg-white">
+              <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+                <h2 className="font-semibold text-gray-900">Next appointments</h2>
+                <button onClick={() => setTab('appointments')} className="text-sm font-medium text-emerald-700 hover:text-emerald-900">View all</button>
+              </div>
+              {upcomingAppointments.slice(0, 5).length === 0 ? (
+                <p className="px-5 py-8 text-center text-sm text-gray-400">No upcoming appointments</p>
+              ) : upcomingAppointments.slice(0, 5).map(a => (
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-50 px-5 py-4 last:border-0">
+                  <div>
+                    <div className="text-sm font-medium text-gray-900">{a.title}</div>
+                    <div className="text-xs text-gray-500">{a.patient_name || patientMap[a.user_id]?.name || a.user_id}</div>
+                  </div>
+                  <div className="text-right text-xs text-gray-500">{a.date} at {a.time}</div>
+                </div>
+              ))}
+            </section>
+          </div>
+        )}
 
         {tab === 'patients' && (
           loading ? (
@@ -403,17 +512,15 @@ export default function WorkspaceDashboard() {
                 <h2 className="font-semibold text-gray-900">Upcoming Appointments</h2>
               </div>
               <div className="divide-y divide-gray-50">
-                {appointments.length === 0 ? (
-                  <div className="px-6 py-8 text-center text-gray-400 text-sm">No appointments</div>
-                ) : appointments.map(a => (
+                {upcomingAppointments.length === 0 ? (
+                  <div className="px-6 py-8 text-center text-gray-400 text-sm">No upcoming appointments or patient requests</div>
+                ) : upcomingAppointments.map(a => (
                   <div key={a.id} className="px-6 py-4">
                     <div className="font-medium text-sm text-gray-900">{a.title}</div>
                     <div className="text-xs text-gray-500">{a.patient_name || patientMap[a.user_id]?.name || a.user_id}</div>
                     <div className="text-xs text-gray-500">{a.date} at {a.time}</div>
                     <span className={`mt-1 inline-block px-2 py-0.5 rounded-full text-xs font-medium ${
-                      a.status === 'completed' ? 'bg-green-100 text-green-700' :
-                      a.status === 'cancelled' ? 'bg-red-100 text-red-700' :
-                      'bg-blue-100 text-blue-700'
+                      a.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'
                     }`}>{a.status}</span>
                   </div>
                 ))}
@@ -512,5 +619,7 @@ export default function WorkspaceDashboard() {
         </div>
       )}
     </div>
+    </div>
+    </AuthGuard>
   );
 }

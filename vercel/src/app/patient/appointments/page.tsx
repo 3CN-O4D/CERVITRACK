@@ -112,7 +112,6 @@ export default function PatientAppointments() {
     setBooking(true);
     setError('');
     try {
-      const providerName = anyAvailable ? 'Any Available' : selectedProvider?.name || 'Clinician';
       const res = await apiFetch('/api/appointments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -121,9 +120,10 @@ export default function PatientAppointments() {
           provider_id: selectedProvider?.id || '',
           date: selectedDate,
           time: selectedTime,
-          title: `Appointment with ${providerName}`,
+          title: selectedProvider ? `Appointment with ${selectedProvider.name}` : '',
           notes: '',
           custom_text: patientNote,
+          method: anyAvailable ? 'next_available' : 'patient',
         }),
       });
       if (!res.ok) {

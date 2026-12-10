@@ -170,6 +170,16 @@ export default function PatientSelfSampling() {
   const viabilityTarget = collectedAt ? collectedAt + VIABILITY_DAYS * 86400000 : null;
   const remaining = viabilityTarget ? countdown(viabilityTarget) : null;
 
+  function continueWithKit(found: any) {
+    setKit(found);
+    if (found.status === 'REGISTERED') setStage('link');
+    else if (found.status === 'PAIRED') setStage('learn');
+    else {
+      setStage('complete');
+      setCollectedAt(found.collected_at ? new Date(found.collected_at).getTime() : null);
+    }
+  }
+
   async function findKit(codeArg?: string) {
     const code = (codeArg ?? barcode).trim();
     if (!code) return;
@@ -180,11 +190,7 @@ export default function PatientSelfSampling() {
     try {
       const res = await apiFetch(`/api/sample-kits/scan/${encodeURIComponent(code)}`);
       if (res.ok) {
-        const found = await res.json();
-        setKit(found);
-        if (found.status === 'REGISTERED') setStage('link');
-        else if (found.status === 'PAIRED') { setStage('learn'); }
-        else { setStage('complete'); setCollectedAt(found.collected_at ? new Date(found.collected_at).getTime() : null); }
+        continueWithKit(await res.json());
       } else if (res.status === 404) {
         setKit(null);
         setStage('register');
@@ -195,6 +201,17 @@ export default function PatientSelfSampling() {
       setError('Network error — check your connection and try again.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function recoverRegisteredKit() {
+    try {
+      const verifyRes = await apiFetch(`/api/sample-kits/scan/${encodeURIComponent(barcode.trim())}`);
+      if (!verifyRes.ok) return false;
+      continueWithKit(await verifyRes.json());
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -214,15 +231,29 @@ export default function PatientSelfSampling() {
         }),
       });
       if (res.ok) {
-        const created = await res.json();
-        setKit(created);
-        setStage('link');
-      } else {
-        const err = await res.json();
-        setError(err.message || 'Failed to register kit');
+        continueWithKit(await res.json());
+        return;
       }
-    } catch {
-      setError('Network error — please try again.');
+
+      let responseMessage = '';
+      try {
+        const body = await res.json();
+        responseMessage = body.message || body.error || '';
+      } catch {
+        responseMessage = '';
+      }
+
+      // The write may have succeeded even if its response was lost. Re-scan before
+      // asking the patient to retry, which would otherwise look like a duplicate.
+      if (await recoverRegisteredKit()) return;
+      setError(responseMessage || (res.status === 0
+        ? 'Could not reach the server. Check your connection and try again.'
+        : 'Failed to register kit. Please try again.'));
+    } catch (registrationError) {
+      if (await recoverRegisteredKit()) return;
+      setError(registrationError instanceof Error
+        ? `Registration failed: ${registrationError.message}`
+        : 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }

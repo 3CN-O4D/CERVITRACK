@@ -1,11 +1,7 @@
-const CACHE_NAME = 'cervitrack-v1';
-const STATIC_CACHE = 'cervitrack-static-v1';
-const API_CACHE = 'cervitrack-api-v1';
+const STATIC_CACHE = 'cervitrack-static-v2';
 
 const STATIC_ASSETS = [
-  '/',
   '/favicon.png',
-  '/globals.css',
 ];
 
 self.addEventListener('install', (event) => {
@@ -20,7 +16,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== STATIC_CACHE && key !== API_CACHE)
+          .filter((key) => key !== STATIC_CACHE)
           .map((key) => caches.delete(key))
       )
     )
@@ -35,26 +31,13 @@ self.addEventListener('fetch', (event) => {
   // Skip non-GET requests
   if (request.method !== 'GET') return;
 
-  // Skip Supabase direct calls (they have auth headers)
-  if (url.hostname.includes('supabase')) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (request.mode === 'navigate' || request.destination === 'document') return;
 
-  // API routes: network-first with cache fallback
-  if (url.pathname.startsWith('/api/')) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const cloned = response.clone();
-            caches.open(API_CACHE).then((cache) => cache.put(request, cloned));
-          }
-          return response;
-        })
-        .catch(() => caches.match(request))
-    );
-    return;
-  }
+  const isStaticAsset = url.pathname.startsWith('/_next/static/') ||
+    /\.(?:css|js|png|jpe?g|svg|ico|woff2?)$/i.test(url.pathname);
+  if (!isStaticAsset) return;
 
-  // Static assets: cache-first
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 async function resolveClinicianUserId(provider: any): Promise<string | null> {
   const email = provider?.email;
@@ -9,7 +9,7 @@ async function resolveClinicianUserId(provider: any): Promise<string | null> {
   const { data } = await supabaseAdmin
     .from('users')
     .select('id')
-    .eq('email', email)
+    .ilike('email', email)
     .maybeSingle();
   return data?.id ?? null;
 }
@@ -31,11 +31,12 @@ export async function POST(request: NextRequest) {
 
     let provider: any = null;
     if (provider_id && UUID_RE.test(String(provider_id))) {
-      const { data } = await supabaseAdmin
+      const { data, error: providerError } = await supabaseAdmin
         .from('providers')
         .select('id, name, email, hospital, county')
         .eq('id', provider_id)
         .maybeSingle();
+      if (providerError) throw providerError;
       provider = data;
     }
 
@@ -64,6 +65,13 @@ export async function POST(request: NextRequest) {
           .maybeSingle();
         provider = fallback;
       }
+    }
+
+    if (user.role === 'patient' && !provider) {
+      return NextResponse.json(
+        { error: method === 'next_available' ? 'No approved clinicians are available yet' : 'Select a valid clinician' },
+        { status: 400 },
+      );
     }
 
     const clinicianUserId = await resolveClinicianUserId(provider) ||
@@ -132,11 +140,11 @@ export async function GET(request: NextRequest) {
     const providerId = params.get('provider_id');
 
     // Staff viewing appointments assigned to their provider record.
-    if (params.has('provider_id') && user.role !== 'patient') {
+    if (user.role !== 'patient' && !claimed) {
       const { data: providers, error: providerError } = await supabaseAdmin
         .from('providers')
         .select('id')
-        .eq('email', user.email);
+        .ilike('email', user.email);
       if (providerError) throw providerError;
       const providerIds = (providers || []).map((provider) => provider.id);
       if (providerId && !providerIds.includes(providerId)) {
