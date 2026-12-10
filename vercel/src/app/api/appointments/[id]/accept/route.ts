@@ -36,7 +36,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const updates: any = {
       status: 'upcoming',
       granted_clinician_id: user.userId,
-      updated_at: new Date().toISOString(),
     };
     if (date) updates.date = date;
     if (time) updates.time = time;

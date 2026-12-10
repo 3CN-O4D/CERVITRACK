@@ -27,7 +27,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       .eq('id', id)
       .maybeSingle();
 
-    const updates: any = { updated_at: new Date().toISOString() };
+    const updates: any = {};
     if (status) updates.status = status;
     if (date) updates.date = date;
     if (time) updates.time = time;
