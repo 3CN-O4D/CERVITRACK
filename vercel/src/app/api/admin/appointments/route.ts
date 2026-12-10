@@ -15,7 +15,12 @@ export async function GET(request: NextRequest) {
       .order('created_at', { ascending: false });
 
     if (error) throw error;
-    return NextResponse.json(data);
+    return NextResponse.json((data || []).map((appointment) => ({
+      ...appointment,
+      patient_name: appointment.users?.name || '',
+      patient_email: appointment.users?.email || '',
+      facility: appointment.facility_name || appointment.facility || '',
+    })));
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }

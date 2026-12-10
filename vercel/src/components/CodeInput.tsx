@@ -43,8 +43,8 @@ export default function CodeInput({
   }
 
   function handleScan(code: string) {
-    const clean = code.trim();
-    onChange(normalize(clean));
+    const clean = normalize(code.trim());
+    onChange(clean);
     setShowScanner(false);
     onSubmit?.(clean);
   }

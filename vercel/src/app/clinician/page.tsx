@@ -61,10 +61,12 @@ export default function ClinicianPortal() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [conversationSearch, setConversationSearch] = useState('');
   const [apptFilter, setApptFilter] = useState('pending');
   const [bookModal, setBookModal] = useState<any>(null);
   const [bookForm, setBookForm] = useState({ date: '', time: '', title: '', notes: '', custom_text: '' });
   const [success, setSuccess] = useState('');
+  const [error, setError] = useState('');
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotifs, setShowNotifs] = useState(false);
 
@@ -110,7 +112,9 @@ export default function ClinicianPortal() {
         const data = await notifRes.json();
         setNotifications(data.notifications || []);
       }
-    } catch {}
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : 'Failed to load clinician data');
+    }
     finally { setLoading(false); }
   }
 
@@ -125,7 +129,7 @@ export default function ClinicianPortal() {
   async function sendMessage() {
     if (!activeConvo || !newMessage.trim()) return;
     try {
-      await apiFetch('/api/chats/messages/send', {
+      const res = await apiFetch('/api/chats/messages/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -134,13 +138,21 @@ export default function ClinicianPortal() {
           content: newMessage.trim(),
         }),
       });
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        throw new Error(result.error || 'Failed to send message');
+      }
+      setError('');
       setNewMessage('');
       fetchMessages(activeConvo);
-    } catch {}
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : 'Failed to send message');
+    }
   }
 
   async function bookAppointment() {
     if (!bookModal) return;
+    setError('');
     try {
       const res = await apiFetch('/api/appointments/book', {
         method: 'POST',
@@ -157,20 +169,33 @@ export default function ClinicianPortal() {
         setBookModal(null);
         setBookForm({ date: '', time: '', title: '', notes: '', custom_text: '' });
         fetchAll();
+      } else {
+        const result = await res.json().catch(() => ({}));
+        throw new Error(result.error || 'Failed to book appointment');
       }
-    } catch {}
+    } catch (error: unknown) {
+      setError(error instanceof Error ? error.message : 'Failed to book appointment');
+    }
   }
 
   async function acceptAppointment(appt: Appointment) {
+    setError('');
+    setSuccess('');
     try {
-      await apiFetch(`/api/appointments/${appt.id}/status`, {
+      const res = await apiFetch(`/api/appointments/${appt.id}/accept`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'upcoming' }),
+        body: JSON.stringify({}),
       });
+      if (!res.ok) {
+        const result = await res.json().catch(() => ({}));
+        throw new Error(result.error || 'Failed to accept appointment');
+      }
       setSuccess('Appointment accepted');
       fetchAll();
-    } catch {}
+    } catch (acceptError: unknown) {
+      setError(acceptError instanceof Error ? acceptError.message : 'Failed to accept appointment');
+    }
   }
 
   const filteredPatients = patients.filter(p =>
@@ -182,6 +207,14 @@ export default function ClinicianPortal() {
   const filteredAppts = appointments.filter(a =>
     apptFilter === 'all' || a.status === apptFilter
   );
+  const filteredConversations = conversations.filter((conversation) =>
+    `${conversation.contact_name} ${conversation.patient_name || ''} ${conversation.last_message}`
+      .toLowerCase()
+      .includes(conversationSearch.trim().toLowerCase())
+  );
+  const scheduledAppointments = appointments
+    .filter((appointment) => appointment.status === 'upcoming' || appointment.status === 'pending')
+    .sort((a, b) => new Date(`${a.date}T${a.time || '00:00'}`).getTime() - new Date(`${b.date}T${b.time || '00:00'}`).getTime());
 
   return (
     <div className="min-h-screen bg-blue-50">
@@ -223,6 +256,7 @@ export default function ClinicianPortal() {
       </header>
 
       {success && <div className="max-w-7xl mx-auto px-6 mt-4"><div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-3 rounded-xl text-sm">{success}</div></div>}
+      {error && <div role="alert" className="max-w-7xl mx-auto px-6 mt-4"><div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">{error}</div></div>}
 
       <main className="max-w-7xl mx-auto px-6 py-8">
         <div className="flex gap-2 mb-6">
@@ -238,10 +272,11 @@ export default function ClinicianPortal() {
           <div className="flex gap-6 h-[calc(100vh-220px)]">
             <div className="w-80 bg-white rounded-xl border border-gray-200 overflow-hidden flex flex-col shrink-0">
               <div className="p-3 border-b border-gray-100">
-                <input type="text" placeholder="Search conversations..." className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                <input type="search" value={conversationSearch} onChange={(event) => setConversationSearch(event.target.value)}
+                  placeholder="Search conversations..." className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
               </div>
               <div className="flex-1 overflow-y-auto divide-y divide-gray-50">
-                {conversations.map(c => (
+                {filteredConversations.map(c => (
                   <button key={c.id} onClick={() => fetchMessages(c)}
                     className={`w-full text-left px-4 py-3 hover:bg-blue-50 transition-colors ${activeConvo?.id === c.id ? 'bg-blue-50' : ''}`}>
                     <div className="flex items-center justify-between">
@@ -253,6 +288,7 @@ export default function ClinicianPortal() {
                     <p className="text-xs text-gray-500 truncate mt-1">{c.last_message}</p>
                   </button>
                 ))}
+                {filteredConversations.length === 0 && <div className="p-4 text-center text-sm text-gray-400">No matching conversations</div>}
               </div>
             </div>
 
@@ -408,9 +444,28 @@ export default function ClinicianPortal() {
         )}
 
         {tab === 'schedule' && (
-          <div className="text-center py-20 text-gray-400">
-            <p className="font-medium">Schedule Management</p>
-            <p className="text-sm mt-1">View and manage your upcoming schedules</p>
+          <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+            <div className="border-b border-gray-100 px-6 py-4">
+              <h2 className="font-semibold text-gray-900">Upcoming Schedule</h2>
+              <p className="mt-1 text-sm text-gray-500">{scheduledAppointments.length} pending or confirmed appointments</p>
+            </div>
+            {scheduledAppointments.length === 0 ? (
+              <div className="px-6 py-12 text-center text-sm text-gray-400">No upcoming appointments</div>
+            ) : (
+              <div className="divide-y divide-gray-100">
+                {scheduledAppointments.map((appointment) => (
+                  <div key={appointment.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+                    <div>
+                      <p className="font-medium text-gray-900">{appointment.title}</p>
+                      <p className="mt-1 text-sm text-gray-500">{appointment.patient_name || 'Patient'} · {appointment.date} {appointment.time}</p>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${appointment.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
+                      {appointment.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </main>

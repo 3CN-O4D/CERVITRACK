@@ -63,7 +63,7 @@ export default function KitPage() {
 
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const res = await apiFetch(`/api/sample-kits/scan/${barcode}`, {
+      const res = await apiFetch(`/api/sample-kits/scan/${encodeURIComponent(barcode)}`, {
         headers: { Authorization: `Bearer ${session?.access_token || ''}` },
       });
 

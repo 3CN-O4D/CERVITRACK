@@ -112,7 +112,7 @@ export default function AdminDashboard() {
     setScanError('');
     setScannedKit(null);
     try {
-      const res = await apiFetch(`/api/sample-kits/scan/${code}`);
+      const res = await apiFetch(`/api/sample-kits/scan/${encodeURIComponent(code)}`);
       if (res.ok) { setScannedKit(await res.json()); setTab('tracking'); }
       else if (res.status === 404) setScanError('Kit not found');
       else setScanError('Scan failed');

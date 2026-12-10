@@ -34,6 +34,8 @@ interface Screening {
 interface Appointment {
   id: string;
   user_id: string;
+  patient_name?: string;
+  patient_id?: string;
   title: string;
   date: string;
   time: string;
@@ -51,6 +53,7 @@ export default function WorkspaceDashboard() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [screenings, setScreenings] = useState<Screening[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [providerId, setProviderId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'patients' | 'screenings' | 'new-screening' | 'appointments'>('patients');
@@ -90,10 +93,17 @@ export default function WorkspaceDashboard() {
   async function fetchData() {
     setLoading(true);
     try {
+      const providerRes = await apiFetch('/api/providers/me');
+      let linkedProviderId = '';
+      if (providerRes.ok) {
+        const provider = await providerRes.json();
+        linkedProviderId = provider?.id || '';
+      }
+      setProviderId(linkedProviderId);
       const [patientsRes, screeningsRes, appointmentsRes] = await Promise.all([
         apiFetch('/api/patients'),
         apiFetch('/api/screenings'),
-        apiFetch('/api/appointments'),
+        apiFetch(`/api/appointments?provider_id=${encodeURIComponent(linkedProviderId)}`),
       ]);
       if (patientsRes.ok) {
         const d = await patientsRes.json();
@@ -182,11 +192,13 @@ export default function WorkspaceDashboard() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: apptPatient,
+          user_id: apptPatient,
+          provider_id: providerId,
           title: apptTitle,
           date: apptDate,
           time: apptTime,
           notes: apptNotes,
+          method: 'doctor',
           status: 'upcoming',
         }),
       });
@@ -396,6 +408,7 @@ export default function WorkspaceDashboard() {
                 ) : appointments.map(a => (
                   <div key={a.id} className="px-6 py-4">
                     <div className="font-medium text-sm text-gray-900">{a.title}</div>
+                    <div className="text-xs text-gray-500">{a.patient_name || patientMap[a.user_id]?.name || a.user_id}</div>
                     <div className="text-xs text-gray-500">{a.date} at {a.time}</div>
                     <span className={`mt-1 inline-block px-2 py-0.5 rounded-full text-xs font-medium ${
                       a.status === 'completed' ? 'bg-green-100 text-green-700' :

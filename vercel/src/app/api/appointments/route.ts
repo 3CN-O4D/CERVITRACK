@@ -66,16 +66,15 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const clinicianUserId = await resolveClinicianUserId(provider);
+    const clinicianUserId = await resolveClinicianUserId(provider) ||
+      (['clinician', 'provider'].includes(user.role) ? user.userId : null);
     const { data: patient } = await supabaseAdmin
       .from('users')
       .select('name')
       .eq('id', scopedId)
       .maybeSingle();
 
-    const title = typeof provider?.name === 'string'
-      ? 'Appointment with ' + provider.name
-      : requestedTitle || 'Appointment';
+    const title = requestedTitle || (provider?.name ? 'Appointment with ' + provider.name : 'Appointment');
 
     const { data, error } = await supabaseAdmin
       .from('appointments')
@@ -91,7 +90,7 @@ export async function POST(request: NextRequest) {
         notes: notes || '',
         custom_text: (custom_text || '') + ' | method:' + (method || 'doctor'),
         reminder_phone: reminder_phone || '',
-        status: 'pending',
+        status: user.role === 'patient' ? 'pending' : 'upcoming',
       })
       .select()
       .single();
@@ -100,13 +99,15 @@ export async function POST(request: NextRequest) {
 
     await supabaseAdmin.from('notifications').insert({
       user_id: scopedId,
-      title: 'Appointment Requested',
-      message: `Your appointment request for ${date} at ${time} has been sent.`,
+      title: user.role === 'patient' ? 'Appointment Requested' : 'Appointment Booked',
+      message: user.role === 'patient'
+        ? `Your appointment request for ${date} at ${time} has been sent.`
+        : `Your appointment with ${provider?.name || 'your clinician'} is booked for ${date} at ${time}.`,
       type: 'appointment',
       read: false,
     });
 
-    if (clinicianUserId) {
+    if (clinicianUserId && clinicianUserId !== user.userId) {
       await supabaseAdmin.from('notifications').insert({
         user_id: clinicianUserId,
         title: 'New Appointment Request',
@@ -131,14 +132,32 @@ export async function GET(request: NextRequest) {
     const providerId = params.get('provider_id');
 
     // Staff viewing appointments assigned to their provider record.
-    if (providerId && user.role !== 'patient') {
+    if (params.has('provider_id') && user.role !== 'patient') {
+      const { data: providers, error: providerError } = await supabaseAdmin
+        .from('providers')
+        .select('id')
+        .eq('email', user.email);
+      if (providerError) throw providerError;
+      const providerIds = (providers || []).map((provider) => provider.id);
+      if (providerId && !providerIds.includes(providerId)) {
+        return NextResponse.json({ error: 'Provider not found for this account' }, { status: 403 });
+      }
+      const conditions = [
+        `clinician_id.eq.${user.userId}`,
+        `granted_clinician_id.eq.${user.userId}`,
+        ...providerIds.map((id) => `provider_id.eq.${id}`),
+      ];
       const { data, error } = await supabaseAdmin
         .from('appointments')
-        .select('*')
-        .eq('provider_id', providerId)
+        .select('*, users:user_id(name, patient_id)')
+        .or(conditions.join(','))
         .order('date', { ascending: false });
       if (error) throw error;
-      return NextResponse.json(data, { status: 200 });
+      return NextResponse.json((data || []).map((appointment) => ({
+        ...appointment,
+        patient_name: appointment.users?.name || '',
+        patient_id: appointment.users?.patient_id || '',
+      })), { status: 200 });
     }
 
     const scopedId = resolveUserScope(user, claimed);
@@ -146,13 +165,17 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabaseAdmin
       .from('appointments')
-      .select('*')
+      .select('*, users:user_id(name, patient_id)')
       .eq('user_id', scopedId)
       .order('date', { ascending: false });
 
     if (error) throw error;
 
-    return NextResponse.json(data, { status: 200 });
+    return NextResponse.json((data || []).map((appointment) => ({
+      ...appointment,
+      patient_name: appointment.users?.name || '',
+      patient_id: appointment.users?.patient_id || '',
+    })), { status: 200 });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }

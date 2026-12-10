@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { safePhotoSrc } from '@/lib/photo';
 import { apiFetch } from '@/lib/api-fetch';
 
@@ -113,7 +114,12 @@ export default function AdminUsersPage() {
 
   return (
     <div className="p-8">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Users ({filtered.length})</h1>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-gray-900">Users ({filtered.length})</h1>
+        <Link href="/admin/users/new" className="rounded-lg bg-sky-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-sky-800">
+          + Create User
+        </Link>
+      </div>
 
       <div className="flex flex-wrap gap-3 mb-6">
         <div className="flex-1 min-w-[200px]">

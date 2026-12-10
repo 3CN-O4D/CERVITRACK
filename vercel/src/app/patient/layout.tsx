@@ -13,14 +13,6 @@ interface NavItem {
   icon?: string;
 }
 
-const MOBILE_TABS: NavItem[] = [
-  { label: 'Home', href: '/patient', icon: '🏠' },
-  { label: 'Screening', href: '/patient/screening', icon: '📋' },
-  { label: 'Vaccines', href: '/patient/vaccines', icon: '💉' },
-  { label: 'Appointments', href: '/patient/appointments', icon: '📅' },
-  { label: 'Library', href: '/patient/library', icon: '📖' },
-];
-
 export default function PatientLayout({
   children,
 }: { children: React.ReactNode }) {
@@ -28,7 +20,8 @@ export default function PatientLayout({
   const pathname = usePathname();
   const [session, setSession] = useState<Session | null>(null);
   const [userRole, setUserRole] = useState('');
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   const ROLE_PORTALS: Record<string, string> = {
     admin: '/admin',
@@ -74,134 +67,101 @@ export default function PatientLayout({
   if (!session) return null;
 
   const nav: NavItem[] = [
-    { label: 'Dashboard', href: '/patient', disabled: userRole !== 'patient' },
-    { label: 'Self-Assessment', href: '/patient/screening', disabled: userRole !== 'patient' },
-    { label: 'My Results', href: '/patient/results', disabled: userRole !== 'patient' },
-    { label: 'Self-Sampling', href: '/patient/self-sampling', disabled: userRole !== 'patient' },
-    { label: 'Sample & Submit', href: '/patient/test', disabled: userRole !== 'patient' },
-    { label: 'Kit Tracker', href: '/patient/kits', disabled: userRole !== 'patient' },
-    { label: 'Vaccinations', href: '/patient/vaccines', disabled: userRole !== 'patient' },
-    { label: 'Appointments', href: '/patient/appointments', disabled: userRole !== 'patient' },
-    { label: 'Notifications', href: '/patient/notifications', disabled: userRole !== 'patient' },
-    { label: 'Messages', href: '/patient/messages', disabled: userRole !== 'patient' },
-    { label: 'Care Team', href: '/patient/consent', disabled: userRole !== 'patient' },
-    { label: 'Profile', href: '/patient/profile', disabled: userRole !== 'patient' },
-    { label: 'Health', href: '/patient/health', disabled: userRole !== 'patient' },
-    { label: 'Library', href: '/patient/library', disabled: userRole !== 'patient' },
-    { label: 'Telehealth', href: '/patient/telehealth', disabled: userRole !== 'patient' },
-    { label: 'Reminders', href: '/patient/reminders', disabled: userRole !== 'patient' },
-    { label: 'Clinicians', href: '/patient/clinicians', disabled: userRole !== 'patient' },
-    { label: 'AI Assistant', href: '/patient/assistant', disabled: userRole !== 'patient' },
-    { label: 'Feedback', href: '/patient/feedback', disabled: userRole !== 'patient' },
-    { label: 'Sign Out', href: '/auth?signout', disabled: false },
+    { label: 'Dashboard', href: '/patient', icon: '🏠', disabled: userRole !== 'patient' },
+    { label: 'Self-Assessment', href: '/patient/screening', icon: '📋', disabled: userRole !== 'patient' },
+    { label: 'My Results', href: '/patient/results', icon: '📊', disabled: userRole !== 'patient' },
+    { label: 'Self-Sampling', href: '/patient/self-sampling', icon: '🧪', disabled: userRole !== 'patient' },
+    { label: 'Sample & Submit', href: '/patient/test', icon: '📦', disabled: userRole !== 'patient' },
+    { label: 'Kit Tracker', href: '/patient/kits', icon: '🔎', disabled: userRole !== 'patient' },
+    { label: 'Vaccinations', href: '/patient/vaccines', icon: '💉', disabled: userRole !== 'patient' },
+    { label: 'Appointments', href: '/patient/appointments', icon: '📅', disabled: userRole !== 'patient' },
+    { label: 'Notifications', href: '/patient/notifications', icon: '🔔', disabled: userRole !== 'patient' },
+    { label: 'Messages', href: '/patient/messages', icon: '💬', disabled: userRole !== 'patient' },
+    { label: 'Care Team', href: '/patient/consent', icon: '🩺', disabled: userRole !== 'patient' },
+    { label: 'Profile', href: '/patient/profile', icon: '👤', disabled: userRole !== 'patient' },
+    { label: 'Health', href: '/patient/health', icon: '❤️', disabled: userRole !== 'patient' },
+    { label: 'Library', href: '/patient/library', icon: '📖', disabled: userRole !== 'patient' },
+    { label: 'Telehealth', href: '/patient/telehealth', icon: '🖥️', disabled: userRole !== 'patient' },
+    { label: 'Reminders', href: '/patient/reminders', icon: '⏰', disabled: userRole !== 'patient' },
+    { label: 'Clinicians', href: '/patient/clinicians', icon: '👩‍⚕️', disabled: userRole !== 'patient' },
+    { label: 'AI Assistant', href: '/patient/assistant', icon: '✨', disabled: userRole !== 'patient' },
+    { label: 'Feedback', href: '/patient/feedback', icon: '✉️', disabled: userRole !== 'patient' },
   ];
 
   const active = (href: string) => (href === '/patient' ? pathname === '/patient' : pathname.startsWith(href));
-  const moreItems = nav.filter((i) => !MOBILE_TABS.some((t) => t.href === i.href));
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow border-y border-gray-200 print:hidden">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/patient"
-              className="font-medium text-lg hover:text-primary transition-colors"
-            >
-              CerviTrack
-            </Link>
-          </div>
-          <div className="hidden sm:flex items-center gap-2">
-            {nav.map((item) => (
-              <Link
-                key={item.label}
-                href={item.href}
-                className={`
-                  text-sm font-medium transition-colors ${item.disabled
-                    ? 'text-gray-400 cursor-not-allowed'
-                    : 'hover:text-primary'}
-                `}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
-          <div className="flex items-center gap-2">
-            {nav.find((i) => i.label === 'Sign Out') && (
-              <button
-                onClick={(e) => {
-                  e.preventDefault();
-                  supabase.auth.signOut();
-                  router.push('/auth?redirect=/patient');
-                }}
-                className="text-sm text-gray-500 hover:text-red-600"
-              >
-                Sign Out
-              </button>
-            )}
-          </div>
+      {menuOpen && <button aria-label="Close navigation" className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
+      <aside className={`fixed inset-y-0 left-0 z-50 flex ${collapsed ? 'w-[4.5rem]' : 'w-64'} flex-col border-r border-gray-200 bg-white transition-all duration-200 print:hidden ${menuOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
+        <div className={`flex h-16 items-center border-b border-gray-100 ${collapsed ? 'justify-center px-2' : 'justify-between px-4'}`}>
+          <Link href="/patient" onClick={() => setMenuOpen(false)} title="CerviTrack" className={`font-bold text-primary ${collapsed ? 'hidden' : 'text-lg'}`}>CerviTrack</Link>
+          <button
+            type="button"
+            onClick={() => setCollapsed((value) => !value)}
+            aria-label={collapsed ? 'Expand menu' : 'Collapse menu'}
+            aria-expanded={!collapsed}
+            className="hidden rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-900 lg:block"
+          >
+            <span aria-hidden="true">{collapsed ? '→' : '←'}</span>
+          </button>
+          <button type="button" onClick={() => setMenuOpen(false)} aria-label="Close menu" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 lg:hidden">×</button>
         </div>
-      </nav>
-
-      <main className="max-w-7xl mx-auto p-4 pb-28 sm:pb-8">
-        {children}
-      </main>
-
-      <nav className="fixed bottom-0 inset-x-0 z-40 border-t border-gray-200 bg-white sm:hidden print:hidden">
-        <div className="flex items-stretch justify-around">
-          {MOBILE_TABS.map((tab) => (
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Patient navigation">
+          {nav.map((item) => (
             <Link
-              key={tab.href}
-              href={tab.href}
-              className={`flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold ${
-                active(tab.href) ? 'text-primary' : 'text-gray-400'
-              }`}
+              key={item.href}
+              href={item.href}
+              title={collapsed ? item.label : undefined}
+              aria-disabled={item.disabled || undefined}
+              onClick={(event) => {
+                if (item.disabled) {
+                  event.preventDefault();
+                  return;
+                }
+                setMenuOpen(false);
+              }}
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+                item.disabled
+                  ? 'cursor-not-allowed text-gray-300'
+                  : active(item.href)
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+              } ${collapsed ? 'justify-center px-2' : ''}`}
             >
-              <span className={`h-1 w-8 rounded-full ${active(tab.href) ? 'bg-primary' : 'bg-transparent'}`} />
-              <span className={`text-lg leading-none ${active(tab.href) ? '' : 'grayscale opacity-70'}`}>
-                {tab.icon}
-              </span>
-              <span>{tab.label}</span>
+              <span className="w-6 shrink-0 text-center text-lg" aria-hidden="true">{item.icon}</span>
+              <span className={collapsed ? 'hidden' : 'truncate'}>{item.label}</span>
             </Link>
           ))}
+        </nav>
+        <div className="border-t border-gray-100 p-3">
           <button
-            onClick={() => setMoreOpen(true)}
-            className={`flex flex-1 flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold ${
-              moreOpen ? 'text-primary' : 'text-gray-400'
-            }`}
+            type="button"
+            onClick={async () => {
+              await supabase.auth.signOut();
+              router.push('/auth?redirect=/patient');
+            }}
+            title={collapsed ? 'Sign Out' : undefined}
+            className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-gray-600 hover:bg-red-50 hover:text-red-600 ${collapsed ? 'justify-center px-2' : ''}`}
           >
-            <span className="h-1 w-8 rounded-full bg-transparent" />
-            <span className="text-lg leading-none opacity-80">⋯</span>
-            <span>More</span>
+            <span className="w-6 shrink-0 text-center" aria-hidden="true">↪</span>
+            <span className={collapsed ? 'hidden' : ''}>Sign Out</span>
           </button>
         </div>
-      </nav>
+      </aside>
 
-      {moreOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 sm:hidden" onClick={() => setMoreOpen(false)}>
-          <div
-            className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-3xl bg-white p-4 pb-8"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-gray-200" />
-            <div className="mb-3 font-extrabold text-[#1E1A4B]">More</div>
-            <div className="grid grid-cols-3 gap-2">
-              {moreItems.map((item) => (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  onClick={() => setMoreOpen(false)}
-                  className={`rounded-2xl border border-gray-100 bg-gray-50 px-2 py-3 text-center text-xs font-semibold ${
-                    active(item.href) ? 'border-primary/40 text-primary' : 'text-gray-600'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      <div className={`min-h-screen transition-[margin] duration-200 ${collapsed ? 'lg:ml-[4.5rem]' : 'lg:ml-64'}`}>
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-gray-200 bg-white px-4 print:hidden">
+          <button type="button" onClick={() => setMenuOpen(true)} aria-label="Open menu" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 lg:hidden">
+            <span aria-hidden="true">☰</span>
+          </button>
+          <Link href="/patient" className="font-bold text-primary lg:hidden">CerviTrack</Link>
+          <div className="ml-auto hidden text-sm text-gray-500 lg:block">Patient Portal</div>
+        </header>
+        <main className="mx-auto max-w-7xl p-4 sm:p-6">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
