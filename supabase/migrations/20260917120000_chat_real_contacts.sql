@@ -13,7 +13,7 @@ SET user_id = u.id
 FROM users u
 WHERE c.user_id IS NULL
   AND u.name = c.name
-  AND u.role IN ('clinician','provider','lab_technician','facility_admin','county_admin','national_admin','system_admin','admin');
+  AND u.role::text IN ('clinician','provider','lab_technician','facility_admin','county_admin','national_admin','system_admin','admin');
 
 -- Keep conversation labels aligned with the linked account
 UPDATE chat_conversations conv
@@ -32,7 +32,7 @@ SELECT u.id,
        false
 FROM users u
 LEFT JOIN providers p ON p.email = u.email
-WHERE u.role IN ('clinician','provider','lab_technician','facility_admin','county_admin','national_admin','system_admin','admin')
+WHERE u.role::text IN ('clinician','provider','lab_technician','facility_admin','county_admin','national_admin','system_admin','admin')
 ON CONFLICT (user_id) DO UPDATE
   SET name = EXCLUDED.name,
       role = EXCLUDED.role,
@@ -44,7 +44,7 @@ ON CONFLICT (user_id) DO UPDATE
 CREATE OR REPLACE FUNCTION sync_chat_contact_for_user()
 RETURNS trigger AS $$
 BEGIN
-  IF NEW.role IN ('clinician','provider','lab_technician','facility_admin','county_admin','national_admin','system_admin','admin') THEN
+  IF NEW.role::text IN ('clinician','provider','lab_technician','facility_admin','county_admin','national_admin','system_admin','admin') THEN
     INSERT INTO chat_contacts (user_id, name, role, online)
     VALUES (NEW.id, NEW.name, NEW.role::text, false)
     ON CONFLICT (user_id) DO UPDATE
