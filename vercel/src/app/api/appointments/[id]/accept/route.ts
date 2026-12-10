@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, ownsAppointment, forbidden } from '@/lib/api-auth';
+import { getOrCreateChatContact } from '@/lib/chat-contacts';
 
 const APPOINTMENT_ID_RE = /^\d+$/;
 
@@ -66,19 +67,44 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     });
     if (notificationError) console.warn('appointment acceptance notification failed', notificationError.message);
 
-    // Attach the clinician's chat contact to the patient so the conversation
-    // thread is discoverable in their messages screen.
-    const { error: contactErr } = await supabaseAdmin
-      .from('chat_contacts')
-      .upsert({
-        user_id: appt.user_id,
-        contact_id: user.userId,
-        provider_id: appt.provider_id,
-        last_message: `Appointment confirmed for ${date || appt.date}`,
-        updated_at: new Date().toISOString(),
-      }, { onConflict: 'user_id,contact_id' });
-    if (contactErr) {
-      console.warn('chat contact upsert failed', contactErr.message);
+    try {
+      const { data: clinician, error: clinicianError } = await supabaseAdmin
+        .from('users')
+        .select('id, name, role')
+        .eq('id', user.userId)
+        .maybeSingle();
+      if (clinicianError) throw clinicianError;
+      if (!clinician) throw new Error('Clinician account not found');
+
+      const contact = await getOrCreateChatContact({
+        userId: clinician.id,
+        name: clinician.name || '',
+        role: clinician.role || 'clinician',
+      });
+      const { data: existingConversation, error: conversationLookupError } = await supabaseAdmin
+        .from('chat_conversations')
+        .select('id')
+        .eq('user_id', appt.user_id)
+        .eq('contact_id', contact.id)
+        .maybeSingle();
+      if (conversationLookupError) throw conversationLookupError;
+      if (!existingConversation) {
+        const { error: conversationError } = await supabaseAdmin
+          .from('chat_conversations')
+          .insert({
+            user_id: appt.user_id,
+            contact_id: contact.id,
+            contact_name: contact.name,
+            contact_role: contact.role,
+            online: contact.online,
+            last_message: '',
+            last_time: new Date().toISOString(),
+            unread: 0,
+          });
+        if (conversationError) throw conversationError;
+      }
+    } catch (chatError) {
+      console.warn('chat conversation setup failed', chatError instanceof Error ? chatError.message : chatError);
     }
 
     // Store any phone/reminder details provided during acceptance.

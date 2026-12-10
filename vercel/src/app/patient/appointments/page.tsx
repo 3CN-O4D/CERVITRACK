@@ -165,12 +165,42 @@ export default function PatientAppointments() {
     }
   }
 
-  const statusStyles: Record<string, string> = {
-    pending: 'bg-amber-100 text-amber-700',
-    upcoming: 'bg-primary/10 text-primary',
-    completed: 'bg-green-100 text-green-700',
-    cancelled: 'bg-red-100 text-red-700',
-    denied: 'bg-rose-100 text-rose-700',
+  const statusStyles: Record<string, { card: string; date: string; badge: string }> = {
+    pending: {
+      card: 'border-amber-200 bg-amber-50/50',
+      date: 'border-amber-200 bg-white text-amber-700',
+      badge: 'bg-amber-100 text-amber-800',
+    },
+    upcoming: {
+      card: 'border-emerald-200 bg-emerald-50/50',
+      date: 'border-emerald-200 bg-white text-emerald-700',
+      badge: 'bg-emerald-100 text-emerald-800',
+    },
+    approved: {
+      card: 'border-emerald-200 bg-emerald-50/50',
+      date: 'border-emerald-200 bg-white text-emerald-700',
+      badge: 'bg-emerald-100 text-emerald-800',
+    },
+    overdue: {
+      card: 'border-rose-200 bg-rose-50/50',
+      date: 'border-rose-200 bg-white text-rose-700',
+      badge: 'bg-rose-100 text-rose-800',
+    },
+    completed: {
+      card: 'border-blue-200 bg-blue-50/50',
+      date: 'border-blue-200 bg-white text-blue-700',
+      badge: 'bg-blue-100 text-blue-800',
+    },
+    cancelled: {
+      card: 'border-gray-200 bg-gray-50',
+      date: 'border-gray-200 bg-white text-gray-500',
+      badge: 'bg-gray-200 text-gray-700',
+    },
+    denied: {
+      card: 'border-rose-200 bg-rose-50/50',
+      date: 'border-rose-200 bg-white text-rose-700',
+      badge: 'bg-rose-100 text-rose-800',
+    },
   };
 
   if (loading) return <div className="flex h-96 items-center justify-center text-gray-500">Loading…</div>;
@@ -206,15 +236,20 @@ export default function PatientAppointments() {
         {filtered.map((a) => {
           const past = isPast(a.date) && a.status === 'upcoming';
           const d = a.date ? new Date(a.date + 'T12:00:00') : null;
+          const statusStyle = statusStyles[past ? 'overdue' : a.status] || {
+            card: 'border-gray-200 bg-white',
+            date: 'border-gray-200 bg-primary-light text-primary',
+            badge: 'bg-gray-100 text-gray-700',
+          };
           const doctor = providers.find((provider) => provider.id === a.provider_id);
           const doctorName = doctor?.name || a.doctor_name ||
             (a.title?.startsWith('Appointment with ') ? a.title.slice('Appointment with '.length) : '');
           return (
-            <div key={a.id} className="rounded-2xl border bg-white p-4 shadow-sm">
+            <div key={a.id} className={`rounded-2xl border p-4 shadow-sm ${statusStyle.card}`}>
               <div className="flex items-start gap-3">
-                <div className="flex h-14 w-12 flex-col items-center justify-center rounded-xl border bg-primary-light">
-                  <span className="text-lg font-extrabold leading-none text-primary">{d ? d.getDate() : '—'}</span>
-                  <span className="text-[11px] font-semibold text-gray-500">{d ? MONTHS[d.getMonth()] : ''}</span>
+                <div className={`flex h-14 w-12 flex-col items-center justify-center rounded-xl border ${statusStyle.date}`}>
+                  <span className="text-lg font-extrabold leading-none">{d ? d.getDate() : '—'}</span>
+                  <span className="text-[11px] font-semibold opacity-75">{d ? MONTHS[d.getMonth()] : ''}</span>
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">{a.title || 'Appointment'}</p>
@@ -222,7 +257,7 @@ export default function PatientAppointments() {
                   <p className="truncate text-xs text-gray-500">{a.facility_name || 'Facility TBD'}</p>
                   {a.time && <p className="mt-0.5 text-xs text-gray-500">{a.date} at {a.time}</p>}
                 </div>
-                <span className={`rounded-lg px-2 py-1 text-[11px] font-bold capitalize ${statusStyles[a.status] || 'bg-gray-100 text-gray-700'}`}>
+                <span className={`rounded-lg px-2 py-1 text-[11px] font-bold capitalize ${statusStyle.badge}`}>
                   {past ? 'overdue' : a.status}
                 </span>
               </div>

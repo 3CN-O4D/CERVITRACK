@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
+import { getOrCreateChatContact } from '@/lib/chat-contacts';
 
 export async function POST(request: NextRequest) {
   try {
@@ -36,31 +37,26 @@ export async function POST(request: NextRequest) {
       if (!provider) {
         return NextResponse.json({ error: 'Unknown provider' }, { status: 404 });
       }
-
-      const { data: linked, error: lErr } = await supabaseAdmin
-        .from('chat_contacts')
-        .select('id, name, role, online')
-        .eq('provider_id', provider.id)
-        .maybeSingle();
-      if (lErr) throw lErr;
-
-      if (linked) {
-        contact = linked;
-      } else {
-        const { data: inserted, error: iErr } = await supabaseAdmin
-          .from('chat_contacts')
-          .insert({
-            name: provider.name,
-            role: 'clinician',
-            specialty: provider.specialty || '',
-            hospital: provider.hospital || '',
-            provider_id: provider.id,
-          })
-          .select('id, name, role, online')
-          .single();
-        if (iErr) throw iErr;
-        contact = inserted;
+      if (!provider.email) {
+        return NextResponse.json({ error: 'This doctor does not have a chat-enabled account yet' }, { status: 409 });
       }
+
+      const { data: providerUser, error: userError } = await supabaseAdmin
+        .from('users')
+        .select('id, name, role')
+        .ilike('email', provider.email)
+        .maybeSingle();
+      if (userError) throw userError;
+      if (!providerUser || providerUser.role === 'patient') {
+        return NextResponse.json({ error: 'This doctor does not have a chat-enabled account yet' }, { status: 409 });
+      }
+      contact = await getOrCreateChatContact({
+        userId: providerUser.id,
+        name: provider.name || providerUser.name || '',
+        role: providerUser.role || 'clinician',
+        specialty: provider.specialty,
+        hospital: provider.hospital,
+      });
     }
 
     if (!contact) {
