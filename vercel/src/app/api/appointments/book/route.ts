@@ -29,7 +29,6 @@ export async function POST(request: NextRequest) {
       time,
       notes,
       custom_text,
-      status,
     } = body;
 
     const scopedId = resolveUserScope(user, user_id);
@@ -37,12 +36,7 @@ export async function POST(request: NextRequest) {
     if (!isValidAppointmentDate(date)) {
       return NextResponse.json({ error: 'Choose a valid appointment date' }, { status: 400 });
     }
-    if (
-      time !== undefined &&
-      time !== null &&
-      time !== '' &&
-      (typeof time !== 'string' || !APPOINTMENT_TIME_RE.test(time))
-    ) {
+    if (typeof time !== 'string' || !APPOINTMENT_TIME_RE.test(time)) {
       return NextResponse.json({ error: 'Choose a valid appointment time' }, { status: 400 });
     }
 
@@ -78,8 +72,7 @@ export async function POST(request: NextRequest) {
       clinicianUserId = clinicianUser?.id ?? null;
     }
 
-    const allowedStatuses = ['pending', 'upcoming', 'completed', 'cancelled'];
-    const appointmentStatus = allowedStatuses.includes(status) ? status : 'upcoming';
+    const appointmentStatus = user.role === 'patient' ? 'pending' : 'upcoming';
 
     const { data: appointment, error } = await supabaseAdmin
       .from('appointments')

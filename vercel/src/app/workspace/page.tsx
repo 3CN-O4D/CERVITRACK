@@ -39,6 +39,7 @@ interface Appointment {
   title: string;
   date: string;
   time: string;
+  end_time?: string | null;
   status: string;
   notes: string;
   created_at: string;
@@ -125,6 +126,8 @@ export default function WorkspaceDashboard() {
   const [appointmentFilter, setAppointmentFilter] = useState('active');
   const [appointmentActionId, setAppointmentActionId] = useState<string | null>(null);
   const [availabilityBlocks, setAvailabilityBlocks] = useState<AvailabilityBlock[]>([]);
+  const [appointmentDurationMinutes, setAppointmentDurationMinutes] = useState('30');
+  const [durationSaving, setDurationSaving] = useState(false);
   const [availabilityDate, setAvailabilityDate] = useState('');
   const [availabilityAllDay, setAvailabilityAllDay] = useState(true);
   const [availabilityStart, setAvailabilityStart] = useState('');
@@ -214,15 +217,53 @@ export default function WorkspaceDashboard() {
     setAvailabilityLoading(true);
     setAvailabilityError('');
     try {
-      const res = await apiFetch('/api/providers/availability');
-      const result = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(result.error || 'Could not load availability blocks');
-      if (!Array.isArray(result)) throw new Error('The availability response was invalid');
-      setAvailabilityBlocks(result);
+      const [blocksResponse, settingsResponse] = await Promise.all([
+        apiFetch('/api/providers/availability'),
+        apiFetch('/api/providers/appointment-settings'),
+      ]);
+      const [blocks, settings] = await Promise.all([
+        blocksResponse.json().catch(() => ({})),
+        settingsResponse.json().catch(() => ({})),
+      ]);
+      if (!blocksResponse.ok) throw new Error(blocks.error || 'Could not load availability blocks');
+      if (!settingsResponse.ok) throw new Error(settings.error || 'Could not load appointment settings');
+      if (!Array.isArray(blocks) || !Number.isInteger(settings.appointment_duration_minutes)) {
+        throw new Error('The availability response was invalid');
+      }
+      setAvailabilityBlocks(blocks);
+      setAppointmentDurationMinutes(String(settings.appointment_duration_minutes));
     } catch (availabilityLoadError: unknown) {
       setAvailabilityError(availabilityLoadError instanceof Error ? availabilityLoadError.message : 'Could not load availability blocks');
     } finally {
       setAvailabilityLoading(false);
+    }
+  }
+
+  async function saveAppointmentDuration(event: React.FormEvent) {
+    event.preventDefault();
+    const duration = Number(appointmentDurationMinutes);
+    if (!Number.isInteger(duration) || duration < 1 || duration > 720) {
+      setAvailabilityError('Session length must be between 1 and 720 whole minutes');
+      return;
+    }
+
+    setDurationSaving(true);
+    setAvailabilityError('');
+    setAvailabilitySuccess('');
+    try {
+      const res = await apiFetch('/api/providers/appointment-settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appointment_duration_minutes: duration }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Could not save appointment length');
+      setAppointmentDurationMinutes(String(result.appointment_duration_minutes));
+      setAvailabilitySuccess('Default appointment length saved. New appointments will use this length.');
+    } catch (durationError: unknown) {
+      setAvailabilityError(durationError instanceof Error ? durationError.message : 'Could not save appointment length');
+    } finally {
+      setDurationSaving(false);
     }
   }
 
@@ -436,7 +477,7 @@ export default function WorkspaceDashboard() {
         fetchData();
       } else {
         const err = await res.json();
-        setFormError(err.message || 'Failed to book appointment');
+        setFormError(err.error || err.message || 'Failed to book appointment');
       }
     } catch {
       setFormError('Network error');
@@ -445,10 +486,11 @@ export default function WorkspaceDashboard() {
     }
   }
 
-  async function handleAppointmentAction(appointment: Appointment, action: 'approve' | 'deny' | 'cancel') {
-    if (action !== 'approve' && !window.confirm(
-      action === 'deny' ? 'Decline this appointment request?' : 'Cancel this appointment?'
-    )) return;
+  async function handleAppointmentAction(appointment: Appointment, action: 'approve' | 'deny' | 'cancel' | 'complete') {
+    if (
+      (action === 'deny' && !window.confirm('Decline this appointment request?')) ||
+      (action === 'cancel' && !window.confirm('Cancel this appointment?'))
+    ) return;
     setAppointmentActionId(appointment.id);
     setFormError('');
     setFormSuccess('');
@@ -462,11 +504,18 @@ export default function WorkspaceDashboard() {
         : await apiFetch(`/api/appointments/${appointment.id}/status`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ status: action === 'deny' ? 'denied' : 'cancelled' }),
+            body: JSON.stringify({
+              status: action === 'deny' ? 'denied' : action === 'cancel' ? 'cancelled' : 'completed',
+            }),
           });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || 'Could not update appointment');
-      setFormSuccess(action === 'approve' ? 'Appointment approved.' : action === 'deny' ? 'Appointment declined.' : 'Appointment cancelled.');
+      setFormSuccess(
+        action === 'approve' ? 'Appointment approved.'
+          : action === 'deny' ? 'Appointment declined.'
+            : action === 'cancel' ? 'Appointment cancelled.'
+              : 'Appointment marked completed.'
+      );
       await fetchData();
     } catch (actionError: unknown) {
       setFormError(actionError instanceof Error ? actionError.message : 'Could not update appointment');
@@ -613,7 +662,9 @@ export default function WorkspaceDashboard() {
                     <div className="text-sm font-medium text-gray-900">{a.title}</div>
                     <div className="text-xs text-gray-500">{a.patient_name || patientMap[a.user_id]?.name || a.user_id}</div>
                   </div>
-                  <div className="text-right text-xs text-gray-500">{a.date} at {a.time}</div>
+                  <div className="text-right text-xs text-gray-500">
+                    {a.date} at {a.time}{a.end_time ? `–${a.end_time.slice(0, 5)}` : ''}
+                  </div>
                 </div>
               ))}
             </section>
@@ -847,6 +898,32 @@ export default function WorkspaceDashboard() {
               </p>
             </section>
 
+            {(availabilityError || availabilitySuccess) && (
+              <div>
+                {availabilityError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{availabilityError}</p>}
+                {availabilitySuccess && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{availabilitySuccess}</p>}
+              </div>
+            )}
+
+            <section className="rounded-xl border border-gray-200 bg-white p-5">
+              <form onSubmit={saveAppointmentDuration} className="flex flex-wrap items-end gap-4">
+                <div className="max-w-xs flex-1">
+                  <label htmlFor="appointment-duration" className="mb-1 block text-sm font-medium text-gray-700">
+                    Default session length (minutes)
+                  </label>
+                  <input id="appointment-duration" type="number" min={1} max={720} step={1} required
+                    value={appointmentDurationMinutes}
+                    onChange={(event) => setAppointmentDurationMinutes(event.target.value)}
+                    className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                  <p className="mt-1 text-xs text-gray-500">Each appointment ends this many minutes after its start time.</p>
+                </div>
+                <button type="submit" disabled={durationSaving || availabilityLoading}
+                  className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                  {durationSaving ? 'Saving…' : 'Save session length'}
+                </button>
+              </form>
+            </section>
+
             <div className="grid gap-5 lg:grid-cols-[minmax(0,420px)_1fr]">
               <section className="rounded-xl border border-gray-200 bg-white p-5">
                 <h3 className="font-semibold text-gray-900">Add unavailable time</h3>
@@ -887,8 +964,6 @@ export default function WorkspaceDashboard() {
                       className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm" />
                     <p className="mt-1 text-right text-xs text-gray-400">{availabilityReason.length}/250</p>
                   </div>
-                  {availabilityError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{availabilityError}</p>}
-                  {availabilitySuccess && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{availabilitySuccess}</p>}
                   <button type="submit" disabled={availabilitySaving || !availabilityDate || !availabilityReason.trim()}
                     className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
                     {availabilitySaving ? 'Saving…' : 'Block this time'}
@@ -973,7 +1048,9 @@ export default function WorkspaceDashboard() {
                   <div key={a.id} className="px-6 py-4">
                     <div className="font-medium text-sm text-gray-900">{a.title}</div>
                     <div className="text-xs text-gray-500">{a.patient_name || patientMap[a.user_id]?.name || a.user_id}</div>
-                    <div className="text-xs text-gray-500">{a.date} at {a.time}</div>
+                    <div className="text-xs text-gray-500">
+                      {a.date} at {a.time}{a.end_time ? `–${a.end_time.slice(0, 5)}` : ''}
+                    </div>
                     <span className={`mt-1 inline-block px-2 py-0.5 rounded-full text-xs font-medium ${
                       a.status === 'pending' ? 'bg-amber-100 text-amber-700' :
                       a.status === 'upcoming' ? 'bg-blue-100 text-blue-700' :
@@ -997,11 +1074,18 @@ export default function WorkspaceDashboard() {
                         </>
                       )}
                       {a.status === 'upcoming' && (
-                        <button type="button" onClick={() => handleAppointmentAction(a, 'cancel')}
-                          disabled={appointmentActionId === a.id}
-                          className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
-                          {appointmentActionId === a.id ? 'Cancelling…' : 'Cancel'}
-                        </button>
+                        <>
+                          <button type="button" onClick={() => handleAppointmentAction(a, 'complete')}
+                            disabled={appointmentActionId === a.id}
+                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                            {appointmentActionId === a.id ? 'Saving…' : 'Mark completed'}
+                          </button>
+                          <button type="button" onClick={() => handleAppointmentAction(a, 'cancel')}
+                            disabled={appointmentActionId === a.id}
+                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                            {appointmentActionId === a.id ? 'Saving…' : 'Cancel'}
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -1032,6 +1116,9 @@ export default function WorkspaceDashboard() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Time</label>
                     <input type="time" value={apptTime} onChange={(e) => setApptTime(e.target.value)} required
                       className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                    <p className="mt-1 text-xs text-gray-500">
+                      Ends after {appointmentDurationMinutes} minutes.
+                    </p>
                   </div>
                 </div>
                 <div>

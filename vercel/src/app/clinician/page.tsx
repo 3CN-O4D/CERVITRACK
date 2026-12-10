@@ -24,6 +24,7 @@ interface Appointment {
   title: string;
   date: string;
   time: string;
+  end_time?: string | null;
   notes: string;
   custom_text: string;
   status: string;
@@ -202,9 +203,9 @@ export default function ClinicianPortal() {
     }
   }
 
-  async function updateAppointmentStatus(appt: Appointment, status: 'denied' | 'cancelled') {
-    const action = status === 'denied' ? 'decline' : 'cancel';
-    if (!window.confirm(`${status === 'denied' ? 'Decline' : 'Cancel'} this appointment?`)) return;
+  async function updateAppointmentStatus(appt: Appointment, status: 'denied' | 'cancelled' | 'completed') {
+    const action = status === 'denied' ? 'decline' : status === 'cancelled' ? 'cancel' : 'complete';
+    if (status !== 'completed' && !window.confirm(`${status === 'denied' ? 'Decline' : 'Cancel'} this appointment?`)) return;
     setAppointmentActionId(appt.id);
     setError('');
     setSuccess('');
@@ -216,7 +217,7 @@ export default function ClinicianPortal() {
       });
       const result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || `Failed to ${action} appointment`);
-      setSuccess(`Appointment ${status === 'denied' ? 'declined' : 'cancelled'}`);
+      setSuccess(`Appointment ${status === 'denied' ? 'declined' : status === 'cancelled' ? 'cancelled' : 'marked completed'}`);
       fetchAll();
     } catch (statusError: unknown) {
       setError(statusError instanceof Error ? statusError.message : `Failed to ${action} appointment`);
@@ -445,7 +446,7 @@ export default function ClinicianPortal() {
                     <tr key={a.id} className="border-b border-gray-50 hover:bg-gray-50">
                       <td className="px-6 py-4 text-sm text-gray-900 font-medium">{a.patient_name || '—'}</td>
                       <td className="px-6 py-4 text-sm text-gray-600">{a.title}</td>
-                      <td className="px-6 py-4 text-sm text-gray-600">{a.date} {a.time}</td>
+                      <td className="px-6 py-4 text-sm text-gray-600">{a.date} {a.time}{a.end_time ? `–${a.end_time.slice(0, 5)}` : ''}</td>
                       <td className="px-6 py-4">
                         <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
                           a.status === 'pending' ? 'bg-amber-100 text-amber-700' :
@@ -470,10 +471,16 @@ export default function ClinicianPortal() {
                           </>
                         )}
                         {a.status === 'upcoming' && (
-                          <button onClick={() => updateAppointmentStatus(a, 'cancelled')} disabled={appointmentActionId === a.id}
-                            className="border border-red-200 text-red-700 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 disabled:opacity-50">
-                            Cancel
-                          </button>
+                          <>
+                            <button onClick={() => updateAppointmentStatus(a, 'completed')} disabled={appointmentActionId === a.id}
+                              className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-emerald-700 disabled:opacity-50">
+                              Mark completed
+                            </button>
+                            <button onClick={() => updateAppointmentStatus(a, 'cancelled')} disabled={appointmentActionId === a.id}
+                              className="border border-red-200 text-red-700 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 disabled:opacity-50">
+                              Cancel
+                            </button>
+                          </>
                         )}
                       </td>
                     </tr>
@@ -498,7 +505,9 @@ export default function ClinicianPortal() {
                   <div key={appointment.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
                     <div>
                       <p className="font-medium text-gray-900">{appointment.title}</p>
-                      <p className="mt-1 text-sm text-gray-500">{appointment.patient_name || 'Patient'} · {appointment.date} {appointment.time}</p>
+                      <p className="mt-1 text-sm text-gray-500">
+                        {appointment.patient_name || 'Patient'} · {appointment.date} {appointment.time}{appointment.end_time ? `–${appointment.end_time.slice(0, 5)}` : ''}
+                      </p>
                     </div>
                     <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${appointment.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}`}>
                       {appointment.status}
@@ -532,7 +541,7 @@ export default function ClinicianPortal() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Time</label>
-                  <input type="time" value={bookForm.time} onChange={(e) => setBookForm({ ...bookForm, time: e.target.value })}
+                  <input type="time" required value={bookForm.time} onChange={(e) => setBookForm({ ...bookForm, time: e.target.value })}
                     className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                 </div>
               </div>

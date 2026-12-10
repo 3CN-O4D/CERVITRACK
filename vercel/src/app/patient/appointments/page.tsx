@@ -255,7 +255,7 @@ export default function PatientAppointments() {
                   <p className="truncate font-bold">{a.title || 'Appointment'}</p>
                   {doctorName && <p className="truncate text-xs font-medium text-primary">Doctor: {doctorName}</p>}
                   <p className="truncate text-xs text-gray-500">{a.facility_name || 'Facility TBD'}</p>
-                  {a.time && <p className="mt-0.5 text-xs text-gray-500">{a.date} at {a.time}</p>}
+                  {a.time && <p className="mt-0.5 text-xs text-gray-500">{a.date} at {a.time}{a.end_time ? `–${a.end_time.slice(0, 5)}` : ''}</p>}
                 </div>
                 <span className={`rounded-lg px-2 py-1 text-[11px] font-bold capitalize ${statusStyle.badge}`}>
                   {past ? 'overdue' : a.status}

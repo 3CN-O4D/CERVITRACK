@@ -40,6 +40,7 @@ interface Appointment {
   title: string;
   date: string;
   time: string;
+  end_time?: string | null;
   status: string;
   notes: string;
   custom_text: string;
@@ -285,7 +286,7 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
                 {appointments.map(a => (
                   <tr key={a.id} className="border-b border-gray-50">
                     <td className="px-6 py-4 text-sm font-medium">{a.title}</td>
-                    <td className="px-6 py-4 text-sm">{a.date} {a.time}</td>
+                    <td className="px-6 py-4 text-sm">{a.date} {a.time}{a.end_time ? `–${a.end_time.slice(0, 5)}` : ''}</td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${
                         a.status === 'upcoming' ? 'bg-blue-100 text-blue-700' :
@@ -354,7 +355,7 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Time</label>
-                  <input type="time" value={bookForm.time} onChange={(e) => setBookForm({ ...bookForm, time: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
+                  <input type="time" required value={bookForm.time} onChange={(e) => setBookForm({ ...bookForm, time: e.target.value })} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" />
                 </div>
               </div>
               <div>
