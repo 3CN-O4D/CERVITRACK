@@ -55,7 +55,7 @@ DROP TYPE IF EXISTS sender_type CASCADE;
 CREATE TYPE user_role AS ENUM ('patient','lab_technician','clinician','provider','facility_admin','county_admin','national_admin','system_admin','admin');
 CREATE TYPE risk_tier AS ENUM ('low','medium','high','critical');
 CREATE TYPE vaccine_status AS ENUM ('scheduled','done','missed','cancelled');
-CREATE TYPE appointment_status AS ENUM ('pending','upcoming','completed','cancelled');
+CREATE TYPE appointment_status AS ENUM ('pending','upcoming','completed','cancelled','denied');
 CREATE TYPE notification_type AS ENUM ('info','reminder','alert','appointment','screening','admin','provider');
 CREATE TYPE message_type AS ENUM ('text','image','audio');
 CREATE TYPE kit_status AS ENUM ('UNREGISTERED','REGISTERED','PAIRED','WITH_PATIENT','COLLECTED','IN_TRANSIT','IN_LAB','PROCESSED');

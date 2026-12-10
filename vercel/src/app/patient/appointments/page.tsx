@@ -31,6 +31,9 @@ export default function PatientAppointments() {
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('all');
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
 
   const [showBooking, setShowBooking] = useState(false);
   const [providers, setProviders] = useState<Provider[]>([]);
@@ -66,6 +69,28 @@ export default function PatientAppointments() {
         setAppointments(Array.isArray(d) ? d : []);
       }
     } catch { }
+  }
+
+  async function cancelAppointment(appointment: any) {
+    if (!window.confirm('Cancel this appointment?')) return;
+    setActionId(String(appointment.id));
+    setActionError('');
+    setActionSuccess('');
+    try {
+      const res = await apiFetch(`/api/appointments/${appointment.id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'cancelled' }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Failed to cancel appointment');
+      setActionSuccess('Appointment cancelled.');
+      await loadAppointments(userId);
+    } catch (cancelError: unknown) {
+      setActionError(cancelError instanceof Error ? cancelError.message : 'Failed to cancel appointment');
+    } finally {
+      setActionId(null);
+    }
   }
 
   async function loadProviders() {
@@ -145,6 +170,7 @@ export default function PatientAppointments() {
     upcoming: 'bg-primary/10 text-primary',
     completed: 'bg-green-100 text-green-700',
     cancelled: 'bg-red-100 text-red-700',
+    denied: 'bg-rose-100 text-rose-700',
   };
 
   if (loading) return <div className="flex h-96 items-center justify-center text-gray-500">Loading…</div>;
@@ -163,7 +189,7 @@ export default function PatientAppointments() {
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {['all', 'pending', 'upcoming', 'completed', 'cancelled'].map((f) => (
+        {['all', 'pending', 'upcoming', 'denied', 'completed', 'cancelled'].map((f) => (
           <button key={f} onClick={() => setFilterStatus(f)}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition-colors ${
               filterStatus === f ? 'border-primary bg-primary text-white' : 'border-gray-200 bg-gray-50 text-gray-600'
@@ -172,6 +198,9 @@ export default function PatientAppointments() {
           </button>
         ))}
       </div>
+
+      {actionError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{actionError}</div>}
+      {actionSuccess && <div role="status" className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">{actionSuccess}</div>}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {filtered.map((a) => {
@@ -199,6 +228,16 @@ export default function PatientAppointments() {
                 </div>
               )}
               {a.notes && <p className="mt-2 text-xs italic text-gray-500">{a.notes}</p>}
+              {(a.status === 'pending' || a.status === 'upcoming') && (
+                <button
+                  type="button"
+                  onClick={() => cancelAppointment(a)}
+                  disabled={actionId === String(a.id)}
+                  className="mt-3 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                >
+                  {actionId === String(a.id) ? 'Cancelling…' : 'Cancel appointment'}
+                </button>
+              )}
             </div>
           );
         })}

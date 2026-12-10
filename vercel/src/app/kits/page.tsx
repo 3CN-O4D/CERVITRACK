@@ -5,6 +5,7 @@ import { useState, useCallback } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase-browser';
 import CodeInput from '@/components/CodeInput';
+import KitViabilityNotice from '@/components/KitViabilityNotice';
 
 type KitStatus = 'UNREGISTERED' | 'REGISTERED' | 'PAIRED' | 'WITH_PATIENT' | 'COLLECTED' | 'IN_TRANSIT' | 'IN_LAB' | 'PROCESSED';
 
@@ -16,6 +17,9 @@ interface Kit {
   patientName?: string;
   collectionMethod?: string;
   collectedAt?: string;
+  collected_at?: string;
+  processedAt?: string;
+  processed_at?: string;
   result?: string;
   events: KitEvent[];
 }
@@ -210,6 +214,11 @@ export default function KitPage() {
                 {kit.patientName && <div><span className="text-gray-400">Patient:</span> <span className="text-white">{kit.patientName}</span></div>}
                 {kit.result && <div><span className="text-gray-400">Result:</span> <span className="text-green-400 font-bold">{kit.result}</span></div>}
               </div>
+              <KitViabilityNotice
+                status={kit.status}
+                collectedAt={kit.collectedAt || kit.collected_at}
+                processedAt={kit.processedAt || kit.processed_at}
+              />
 
               {/* Progress Bar */}
               <div className="mt-4">

@@ -52,13 +52,34 @@ export async function getBatch(id: string) {
     .single();
   if (error || !batch) return null;
 
-  const { data: items } = await supabaseAdmin
+  const { data: items, error: itemsError } = await supabaseAdmin
     .from('sample_batch_items')
     .select('*')
     .eq('batch_id', id)
     .order('created_at', { ascending: true });
+  if (itemsError) throw itemsError;
 
-  return { ...batch, items: items || [] };
+  const kitIds = (items || []).map((item) => item.kit_id).filter(Boolean);
+  let viabilityByKitId = new Map<string, { collected_at: string | null; processed_at: string | null; kit_status: string }>();
+  if (kitIds.length) {
+    const { data: kits, error: kitsError } = await supabaseAdmin
+      .from('sample_kits')
+      .select('id, collected_at, processed_at, status')
+      .in('id', kitIds);
+    if (kitsError) throw kitsError;
+    viabilityByKitId = new Map((kits || []).map((kit) => [
+      kit.id,
+      { collected_at: kit.collected_at, processed_at: kit.processed_at, kit_status: kit.status },
+    ]));
+  }
+
+  return {
+    ...batch,
+    items: (items || []).map((item) => ({
+      ...item,
+      ...(item.kit_id ? viabilityByKitId.get(item.kit_id) : undefined),
+    })),
+  };
 }
 
 export async function getBatchByCode(code: string) {

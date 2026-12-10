@@ -1,4 +1,6 @@
-export const VIABILITY_DAYS = 25;
+import { KIT_VIABILITY_DAYS } from './kit-viability';
+
+export const VIABILITY_DAYS = KIT_VIABILITY_DAYS;
 
 export const VIDEO_URL =
   'https://www.youtube.com/embed/njsHSnDGcDk?autoplay=0&modestbranding=1&rel=0';

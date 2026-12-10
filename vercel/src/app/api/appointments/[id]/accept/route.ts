@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
+import { getRequestUser, ownsAppointment, forbidden } from '@/lib/api-auth';
 
 const APPOINTMENT_ID_RE = /^\d+$/;
 
@@ -14,8 +14,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'Invalid appointment' }, { status: 400 });
     }
 
-    // The caller must be a clinician/provider (not a patient) — this is the
-    // provider-facing "Accept & confirm" action, NOT the patient status update.
     if (user.role === 'patient') return forbidden();
 
     const body = await request.json();
@@ -30,21 +28,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json({ error: 'Appointment not found' }, { status: 404 });
     }
 
-    // Resolve the caller's provider row (clinician accounts map to providers
-    // via their email). Admins and county staff are always allowed to act.
-    let ownsAppointment = user.role !== 'patient';
-    if (user.role === 'clinician' || user.role === 'doctor' || user.role === 'provider') {
-      const { data: providerRow } = await supabaseAdmin
-        .from('providers')
-        .select('id, email')
-        .ilike('email', user.email)
-        .maybeSingle();
-      const { data: staffUser } = await supabaseAdmin
-        .from('users')
-        .select('county')
-        .eq('id', user.userId)
-        .maybeSingle();
-      ownsAppointment = appt.provider_id === providerRow?.id || !!staffUser?.county;
+    if (!await ownsAppointment(user, appt)) return forbidden();
+    if (appt.status !== 'pending') {
+      return NextResponse.json({ error: 'Only pending appointments can be approved' }, { status: 409 });
     }
 
     const updates: any = {
@@ -55,17 +41,23 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (date) updates.date = date;
     if (time) updates.time = time;
 
-    const { error: updErr } = await supabaseAdmin
+    const { data: updated, error: updErr } = await supabaseAdmin
       .from('appointments')
       .update(updates)
-      .eq('id', id);
+      .eq('id', id)
+      .eq('status', 'pending')
+      .select('id')
+      .maybeSingle();
     if (updErr) throw updErr;
+    if (!updated) {
+      return NextResponse.json({ error: 'Appointment was already updated' }, { status: 409 });
+    }
 
     // Notify the patient that their date/time is confirmed and hand them the
     // clinician's chat contact so they can message with follow-up questions.
     const patientMessage = message ||
       `Your appointment has been accepted for ${date || appt.date} at ${time || appt.time}. Your clinician will reach out by phone (${reminder_phone || appt.reminder_phone || 'your phone on file'}).`;
-    await supabaseAdmin.from('notifications').insert({
+    const { error: notificationError } = await supabaseAdmin.from('notifications').insert({
       user_id: appt.user_id,
       title: 'Appointment Accepted',
       message: patientMessage,
@@ -73,6 +65,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       read: false,
       action_url: `/patient/messages`,
     });
+    if (notificationError) console.warn('appointment acceptance notification failed', notificationError.message);
 
     // Attach the clinician's chat contact to the patient so the conversation
     // thread is discoverable in their messages screen.

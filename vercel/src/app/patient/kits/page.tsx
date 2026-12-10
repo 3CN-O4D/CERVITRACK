@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase-browser';
 import { apiFetch } from '@/lib/api-fetch';
 import BarcodeScanner from '@/components/BarcodeScanner';
+import KitViabilityNotice from '@/components/KitViabilityNotice';
 
-const VIABILITY_DAYS = 25;
 const LAB_PROCESSING_MINUTES = 99;
 
 type KitStatus = 'UNREGISTERED' | 'REGISTERED' | 'PAIRED' | 'WITH_PATIENT' | 'COLLECTED' | 'IN_TRANSIT' | 'IN_LAB' | 'PROCESSED';
@@ -22,13 +22,6 @@ const STATUS_CONFIG: Record<KitStatus, { label: string; className: string; descr
   PROCESSED: { label: 'Results Ready', className: 'bg-emerald-100 text-emerald-700', description: 'Results are available in My Results.' },
 };
 
-function daysLeft(collectedAt: string | null | undefined) {
-  if (!collectedAt) return null;
-  const target = new Date(collectedAt).getTime() + VIABILITY_DAYS * 86400000;
-  const diff = target - Date.now();
-  return { expired: diff <= 0, days: Math.max(0, Math.floor(diff / 86400000)), hours: Math.max(0, Math.floor((diff % 86400000) / 3600000)) };
-}
-
 function eta(receivedAtLab: string | null | undefined) {
   if (!receivedAtLab) return null;
   const target = new Date(receivedAtLab).getTime() + LAB_PROCESSING_MINUTES * 60000;
@@ -38,14 +31,18 @@ function eta(receivedAtLab: string | null | undefined) {
 export default function PatientKits() {
   const [kits, setKits] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [, setTick] = useState(0);
+  const [now, setNow] = useState(0);
   const [userId, setUserId] = useState('');
   const [showScanner, setShowScanner] = useState(false);
   const [scanMsg, setScanMsg] = useState('');
 
   useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 60000);
-    return () => clearInterval(id);
+    const initialUpdate = window.setTimeout(() => setNow(Date.now()), 0);
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    return () => {
+      window.clearTimeout(initialUpdate);
+      clearInterval(id);
+    };
   }, []);
 
   async function loadKits(uid: string) {
@@ -119,7 +116,6 @@ export default function PatientKits() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {kits.map((k) => {
           const cfg = STATUS_CONFIG[k.status as KitStatus] || STATUS_CONFIG.UNREGISTERED;
-          const remaining = (k.status === 'WITH_PATIENT' || k.status === 'COLLECTED' || k.status === 'IN_TRANSIT' || k.status === 'IN_LAB') ? daysLeft(k.collected_at) : null;
           const etaTime = k.status === 'IN_LAB' ? eta(k.received_at_lab) : null;
           const needsPickup = k.status === 'WITH_PATIENT';
           return (
@@ -133,25 +129,16 @@ export default function PatientKits() {
               {k.kit_type && <p className="text-xs text-gray-500">Type: {k.kit_type}</p>}
               {k.current_location && <p className="text-xs text-gray-500">Location: {k.current_location}</p>}
               {k.collected_at && <p className="mt-1 text-xs text-gray-500">Collected: {new Date(k.collected_at).toLocaleDateString()}</p>}
+              <KitViabilityNotice
+                status={k.status}
+                collectedAt={k.collected_at || k.collectedAt}
+                processedAt={k.processed_at || k.processedAt}
+                now={now}
+              />
 
               {needsPickup && (
                 <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
                   🔔 Ready for pickup. Return it to your nearest station.
-                </div>
-              )}
-
-              {remaining && (
-                <div className="mt-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className={remaining.expired ? 'font-medium text-red-600' : 'font-medium text-gray-600'}>
-                      {remaining.expired ? 'Viability window ended' : `Viable for ${remaining.days}d ${remaining.hours}h`}
-                    </span>
-                    <span className="text-gray-400">{VIABILITY_DAYS}-day limit</span>
-                  </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-gray-200">
-                    <div className={`h-full ${remaining.expired ? 'bg-red-500' : 'bg-primary'}`}
-                      style={{ width: `${Math.max(0, Math.min(100, ((VIABILITY_DAYS * 24 - (remaining.days * 24 + remaining.hours)) / (VIABILITY_DAYS * 24)) * 100))}%` }} />
-                  </div>
                 </div>
               )}
 

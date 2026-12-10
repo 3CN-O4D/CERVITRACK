@@ -19,6 +19,7 @@ const STATUS_STYLES: Record<string, string> = {
   upcoming: 'bg-sky-50 text-sky-700',
   completed: 'bg-emerald-50 text-emerald-700',
   cancelled: 'bg-red-50 text-red-700',
+  denied: 'bg-rose-50 text-rose-700',
 };
 
 type SortKey = 'patient_name' | 'title' | 'date' | 'status' | 'created_at';
@@ -74,7 +75,7 @@ export default function AdminAppointmentsPage() {
     });
   }, [appointments, search, statusFilter, sortKey, sortDir]);
 
-  const statuses = ['all', 'pending', 'upcoming', 'completed', 'cancelled'];
+  const statuses = ['all', 'pending', 'upcoming', 'denied', 'completed', 'cancelled'];
 
   return (
     <div className="p-8">

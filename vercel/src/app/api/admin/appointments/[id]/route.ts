@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, requireRole, forbidden } from '@/lib/api-auth';
 
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-const VALID_STATUSES = ['pending', 'upcoming', 'completed', 'cancelled'];
+const VALID_STATUSES = ['pending', 'upcoming', 'completed', 'cancelled', 'denied'];
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -43,7 +43,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       const actionLabel =
         status === 'upcoming' ? 'confirmed' :
         status === 'completed' ? 'marked completed' :
-        status === 'cancelled' ? 'cancelled' : 'updated';
+        status === 'cancelled' ? 'cancelled' :
+        status === 'denied' ? 'declined' : 'updated';
       await supabaseAdmin.from('notifications').insert({
         user_id: existing.user_id,
         title: `Appointment ${actionLabel} by admin`,

@@ -63,6 +63,7 @@ export default function ClinicianPortal() {
   const [search, setSearch] = useState('');
   const [conversationSearch, setConversationSearch] = useState('');
   const [apptFilter, setApptFilter] = useState('pending');
+  const [appointmentActionId, setAppointmentActionId] = useState<string | null>(null);
   const [bookModal, setBookModal] = useState<any>(null);
   const [bookForm, setBookForm] = useState({ date: '', time: '', title: '', notes: '', custom_text: '' });
   const [success, setSuccess] = useState('');
@@ -179,6 +180,7 @@ export default function ClinicianPortal() {
   }
 
   async function acceptAppointment(appt: Appointment) {
+    setAppointmentActionId(appt.id);
     setError('');
     setSuccess('');
     try {
@@ -195,6 +197,31 @@ export default function ClinicianPortal() {
       fetchAll();
     } catch (acceptError: unknown) {
       setError(acceptError instanceof Error ? acceptError.message : 'Failed to accept appointment');
+    } finally {
+      setAppointmentActionId(null);
+    }
+  }
+
+  async function updateAppointmentStatus(appt: Appointment, status: 'denied' | 'cancelled') {
+    const action = status === 'denied' ? 'decline' : 'cancel';
+    if (!window.confirm(`${status === 'denied' ? 'Decline' : 'Cancel'} this appointment?`)) return;
+    setAppointmentActionId(appt.id);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await apiFetch(`/api/appointments/${appt.id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || `Failed to ${action} appointment`);
+      setSuccess(`Appointment ${status === 'denied' ? 'declined' : 'cancelled'}`);
+      fetchAll();
+    } catch (statusError: unknown) {
+      setError(statusError instanceof Error ? statusError.message : `Failed to ${action} appointment`);
+    } finally {
+      setAppointmentActionId(null);
     }
   }
 
@@ -395,7 +422,7 @@ export default function ClinicianPortal() {
         {tab === 'appointments' && (
           <>
             <div className="flex gap-2 mb-6">
-              {['pending', 'upcoming', 'completed', 'all'].map(f => (
+              {['pending', 'upcoming', 'denied', 'cancelled', 'completed', 'all'].map(f => (
                 <button key={f} onClick={() => setApptFilter(f)}
                   className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${apptFilter === f ? 'bg-blue-700 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}>
                   {f.charAt(0).toUpperCase() + f.slice(1)}
@@ -424,14 +451,28 @@ export default function ClinicianPortal() {
                           a.status === 'pending' ? 'bg-amber-100 text-amber-700' :
                           a.status === 'upcoming' ? 'bg-blue-100 text-blue-700' :
                           a.status === 'completed' ? 'bg-emerald-100 text-emerald-700' :
+                          a.status === 'denied' ? 'bg-rose-100 text-rose-700' :
+                          a.status === 'cancelled' ? 'bg-red-100 text-red-700' :
                           'bg-gray-100 text-gray-600'
                         }`}>{a.status}</span>
                       </td>
                       <td className="px-6 py-4 text-right space-x-2">
                         {a.status === 'pending' && (
-                          <button onClick={() => acceptAppointment(a)}
-                            className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-emerald-700">
-                            Accept
+                          <>
+                            <button onClick={() => acceptAppointment(a)} disabled={appointmentActionId === a.id}
+                              className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-emerald-700 disabled:opacity-50">
+                              Approve
+                            </button>
+                            <button onClick={() => updateAppointmentStatus(a, 'denied')} disabled={appointmentActionId === a.id}
+                              className="border border-red-200 text-red-700 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 disabled:opacity-50">
+                              Deny
+                            </button>
+                          </>
+                        )}
+                        {a.status === 'upcoming' && (
+                          <button onClick={() => updateAppointmentStatus(a, 'cancelled')} disabled={appointmentActionId === a.id}
+                            className="border border-red-200 text-red-700 px-3 py-1.5 rounded-lg text-xs font-medium hover:bg-red-50 disabled:opacity-50">
+                            Cancel
                           </button>
                         )}
                       </td>

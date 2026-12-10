@@ -71,6 +71,39 @@ export function ownsPatientRow(user: RequestUser, rowUserId: string | null | und
   return !!rowUserId && rowUserId === user.userId;
 }
 
+export async function ownsAppointment(
+  user: RequestUser,
+  appointment: {
+    user_id?: string | null;
+    provider_id?: string | null;
+    clinician_id?: string | null;
+    granted_clinician_id?: string | null;
+    title?: string | null;
+  }
+): Promise<boolean> {
+  if (user.role === 'patient') return appointment.user_id === user.userId;
+
+  if (['admin', 'national_admin', 'system_admin', 'super_admin'].includes(user.role)) return true;
+  if (!['clinician', 'doctor', 'provider', 'nurse'].includes(user.role)) return false;
+  if (
+    appointment.clinician_id === user.userId ||
+    appointment.granted_clinician_id === user.userId
+  ) return true;
+  if (!user.email) return false;
+
+  const { data: providers, error } = await getSupabaseAdmin()
+    .from('providers')
+    .select('id, name')
+    .ilike('email', user.email)
+    .limit(10);
+  if (error) throw error;
+  return (providers || []).some((provider) =>
+    appointment.provider_id
+      ? provider.id === appointment.provider_id
+      : appointment.title?.trim().toLowerCase() === `appointment with ${provider.name}`.trim().toLowerCase()
+  );
+}
+
 // True when a staff member has an active consent grant from the given patient.
 // Chat routes must not let a staff member read or write a patient's messages
 // without a grant.

@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase-browser';
 import { apiFetch } from '@/lib/api-fetch';
 import BarcodeScanner from '@/components/BarcodeScanner';
 import StepDiagram from '@/components/StepDiagram';
+import KitViabilityNotice from '@/components/KitViabilityNotice';
 import {
   CHECKLIST_ITEMS,
   FAQS,
@@ -34,17 +35,6 @@ interface Profile {
   phone: string;
   county: string;
   sub_county: string;
-}
-
-function countdown(target: number) {
-  const diff = target - Date.now();
-  if (diff <= 0) return { expired: true, days: 0, hours: 0, minutes: 0 };
-  return {
-    expired: false,
-    days: Math.floor(diff / 86400000),
-    hours: Math.floor((diff % 86400000) / 3600000),
-    minutes: Math.floor((diff % 3600000) / 60000),
-  };
 }
 
 function escapeHtml(value: string) {
@@ -108,7 +98,6 @@ export default function PatientSelfSampling() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [collectedAt, setCollectedAt] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
   const [showScanner, setShowScanner] = useState(false);
   const [guided, setGuided] = useState(true);
@@ -138,12 +127,6 @@ export default function PatientSelfSampling() {
   }, []);
 
   useEffect(() => {
-    if (stage !== 'complete') return;
-    const id = setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(id);
-  }, [stage]);
-
-  useEffect(() => {
     if (stage !== 'complete' || facilities.length) return;
     (async () => {
       try {
@@ -166,9 +149,6 @@ export default function PatientSelfSampling() {
 
   const allChecked = CHECKLIST_ITEMS.every((i) => checklist[i.key]);
   const checkedCount = CHECKLIST_ITEMS.filter((i) => checklist[i.key]).length;
-
-  const viabilityTarget = collectedAt ? collectedAt + VIABILITY_DAYS * 86400000 : null;
-  const remaining = viabilityTarget ? countdown(viabilityTarget) : null;
 
   function continueWithKit(found: any) {
     setKit(found);
@@ -373,6 +353,13 @@ export default function PatientSelfSampling() {
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 print:hidden">{error}</div>}
       {message && <div className="rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700 print:hidden">{message}</div>}
+      {kit && (
+        <KitViabilityNotice
+          status={kit.status}
+          collectedAt={kit.collected_at || kit.collectedAt || (collectedAt ? new Date(collectedAt).toISOString() : null)}
+          processedAt={kit.processed_at || kit.processedAt}
+        />
+      )}
 
       {stage === 'order' && (
         <section className="rounded-2xl border bg-white p-6 text-center shadow-sm">
@@ -618,36 +605,6 @@ export default function PatientSelfSampling() {
               Submit My Sample →
             </Link>
           </div>
-
-          {remaining && (
-            <div className="rounded-2xl border bg-white p-6 shadow-sm">
-              <h3 className="font-bold">Specimen Viability</h3>
-              <p className="mt-1 text-sm text-gray-600">Your sample stays viable for {VIABILITY_DAYS} days from collection. Return it before the counter ends.</p>
-              {remaining.expired ? (
-                <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-center text-red-700">
-                  The {VIABILITY_DAYS}-day window has ended. Contact your pickup station for guidance.
-                </div>
-              ) : (
-                <>
-                  <div className="mt-4 flex items-end gap-3">
-                    <span className="text-4xl font-extrabold text-primary">{remaining.days}</span>
-                    <span className="pb-1 text-sm text-gray-500">days</span>
-                    <span className="text-2xl font-bold">{remaining.hours}</span>
-                    <span className="pb-1 text-sm text-gray-500">hrs</span>
-                    <span className="text-2xl font-bold">{remaining.minutes}</span>
-                    <span className="pb-1 text-sm text-gray-500">min</span>
-                  </div>
-                  <div className="mt-3 h-2 overflow-hidden rounded-full bg-gray-200">
-                    <div className="h-full bg-primary"
-                      style={{ width: `${Math.max(0, Math.min(100, (remaining.days / VIABILITY_DAYS) * 100))}%` }} />
-                  </div>
-                  <p className="mt-3 text-xs text-gray-500">
-                    Reminders are active: you will be alerted at 5 days and again at 24 hours before the window closes.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
 
           <div className="rounded-2xl border bg-white p-6 shadow-sm">
             <h3 className="font-bold">Set Up Pickup</h3>

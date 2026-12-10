@@ -81,6 +81,8 @@ export default function WorkspaceDashboard() {
   const [apptDate, setApptDate] = useState('');
   const [apptTime, setApptTime] = useState('');
   const [apptNotes, setApptNotes] = useState('');
+  const [appointmentFilter, setAppointmentFilter] = useState('active');
+  const [appointmentActionId, setAppointmentActionId] = useState<string | null>(null);
 
   useEffect(() => {
     checkAuth();
@@ -173,6 +175,18 @@ export default function WorkspaceDashboard() {
     [appointments]
   );
 
+  const filteredAppointments = useMemo(() => {
+    const filtered = appointmentFilter === 'active'
+      ? appointments.filter((appointment) => appointment.status === 'pending' || appointment.status === 'upcoming')
+      : appointmentFilter === 'all'
+        ? appointments
+        : appointments.filter((appointment) => appointment.status === appointmentFilter);
+    return [...filtered].sort((a, b) =>
+      new Date(`${a.date}T${a.time || '00:00'}`).getTime() -
+      new Date(`${b.date}T${b.time || '00:00'}`).getTime()
+    );
+  }, [appointments, appointmentFilter]);
+
   async function handleNewScreening(e: React.FormEvent) {
     e.preventDefault();
     setSubmitting(true);
@@ -244,6 +258,36 @@ export default function WorkspaceDashboard() {
       setFormError('Network error');
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleAppointmentAction(appointment: Appointment, action: 'approve' | 'deny' | 'cancel') {
+    if (action !== 'approve' && !window.confirm(
+      action === 'deny' ? 'Decline this appointment request?' : 'Cancel this appointment?'
+    )) return;
+    setAppointmentActionId(appointment.id);
+    setFormError('');
+    setFormSuccess('');
+    try {
+      const res = action === 'approve'
+        ? await apiFetch(`/api/appointments/${appointment.id}/accept`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+          })
+        : await apiFetch(`/api/appointments/${appointment.id}/status`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: action === 'deny' ? 'denied' : 'cancelled' }),
+          });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Could not update appointment');
+      setFormSuccess(action === 'approve' ? 'Appointment approved.' : action === 'deny' ? 'Appointment declined.' : 'Appointment cancelled.');
+      await fetchData();
+    } catch (actionError: unknown) {
+      setFormError(actionError instanceof Error ? actionError.message : 'Could not update appointment');
+    } finally {
+      setAppointmentActionId(null);
     }
   }
 
@@ -511,19 +555,62 @@ export default function WorkspaceDashboard() {
           <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-100">
-                <h2 className="font-semibold text-gray-900">Upcoming Appointments</h2>
+                <h2 className="font-semibold text-gray-900">Appointments</h2>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {['active', 'all', 'pending', 'upcoming', 'denied', 'cancelled', 'completed'].map((filter) => (
+                    <button key={filter} type="button" onClick={() => setAppointmentFilter(filter)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium capitalize ${
+                        appointmentFilter === filter ? 'bg-blue-700 text-white' : 'border border-gray-200 text-gray-600 hover:bg-gray-50'
+                      }`}>
+                      {filter === 'active' ? 'Pending & upcoming' : filter}
+                    </button>
+                  ))}
+                </div>
               </div>
+              {(formError || formSuccess) && (
+                <div className="px-6 pt-4">
+                  {formError && <p role="alert" className="text-sm text-red-600">{formError}</p>}
+                  {formSuccess && <p role="status" className="text-sm text-emerald-700">{formSuccess}</p>}
+                </div>
+              )}
               <div className="divide-y divide-gray-50">
-                {upcomingAppointments.length === 0 ? (
-                  <div className="px-6 py-8 text-center text-gray-400 text-sm">No upcoming appointments or patient requests</div>
-                ) : upcomingAppointments.map(a => (
+                {filteredAppointments.length === 0 ? (
+                  <div className="px-6 py-8 text-center text-gray-400 text-sm">No appointments in this view</div>
+                ) : filteredAppointments.map(a => (
                   <div key={a.id} className="px-6 py-4">
                     <div className="font-medium text-sm text-gray-900">{a.title}</div>
                     <div className="text-xs text-gray-500">{a.patient_name || patientMap[a.user_id]?.name || a.user_id}</div>
                     <div className="text-xs text-gray-500">{a.date} at {a.time}</div>
                     <span className={`mt-1 inline-block px-2 py-0.5 rounded-full text-xs font-medium ${
-                      a.status === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'
+                      a.status === 'pending' ? 'bg-amber-100 text-amber-700' :
+                      a.status === 'upcoming' ? 'bg-blue-100 text-blue-700' :
+                      a.status === 'denied' ? 'bg-rose-100 text-rose-700' :
+                      a.status === 'cancelled' ? 'bg-red-100 text-red-700' :
+                      'bg-emerald-100 text-emerald-700'
                     }`}>{a.status}</span>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {a.status === 'pending' && (
+                        <>
+                          <button type="button" onClick={() => handleAppointmentAction(a, 'approve')}
+                            disabled={appointmentActionId === a.id}
+                            className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+                            {appointmentActionId === a.id ? 'Saving…' : 'Approve'}
+                          </button>
+                          <button type="button" onClick={() => handleAppointmentAction(a, 'deny')}
+                            disabled={appointmentActionId === a.id}
+                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                            Deny
+                          </button>
+                        </>
+                      )}
+                      {a.status === 'upcoming' && (
+                        <button type="button" onClick={() => handleAppointmentAction(a, 'cancel')}
+                          disabled={appointmentActionId === a.id}
+                          className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                          {appointmentActionId === a.id ? 'Cancelling…' : 'Cancel'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </div>

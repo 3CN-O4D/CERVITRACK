@@ -4,6 +4,7 @@ import { apiFetch } from '@/lib/api-fetch';
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import BarcodeScanner from '@/components/BarcodeScanner';
+import KitViabilityNotice from '@/components/KitViabilityNotice';
 
 interface Batch {
   id: string;
@@ -31,6 +32,8 @@ interface BatchItem {
   result_notes: string;
   processed_at: string | null;
   created_at: string;
+  collected_at?: string | null;
+  kit_status?: string;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -64,9 +67,12 @@ export default function LabDashboard() {
   const [showCamera, setShowCamera] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [isOnline, setIsOnline] = useState(true);
+  const [viabilityNow, setViabilityNow] = useState(0);
 
   useEffect(() => {
-    setIsOnline(navigator.onLine);
+    const initialViabilityUpdate = window.setTimeout(() => setViabilityNow(Date.now()), 0);
+    const initialOnlineUpdate = window.setTimeout(() => setIsOnline(navigator.onLine), 0);
+    const viabilityInterval = setInterval(() => setViabilityNow(Date.now()), 60000);
     const goOnline = () => setIsOnline(true);
     const goOffline = () => setIsOnline(false);
     window.addEventListener('online', goOnline);
@@ -76,6 +82,9 @@ export default function LabDashboard() {
     window.addEventListener('beforeinstallprompt', handler);
 
     return () => {
+      window.clearTimeout(initialViabilityUpdate);
+      clearTimeout(initialOnlineUpdate);
+      clearInterval(viabilityInterval);
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
       window.removeEventListener('beforeinstallprompt', handler);
@@ -398,7 +407,15 @@ export default function LabDashboard() {
                   <tbody>
                     {activeBatch.items.map((item) => (
                       <tr key={item.id} className="border-b border-gray-50 hover:bg-gray-50">
-                        <td className="px-6 py-3 font-mono text-sm text-gray-900">{item.kit_barcode}</td>
+                        <td className="px-6 py-3 font-mono text-sm text-gray-900">
+                          {item.kit_barcode}
+                          <KitViabilityNotice
+                            status={item.kit_status || item.status}
+                            collectedAt={item.collected_at}
+                            processedAt={item.processed_at}
+                            now={viabilityNow}
+                          />
+                        </td>
                         <td className="px-6 py-3 text-sm text-gray-600">{item.patient_name || '—'}</td>
                         <td className="px-6 py-3">
                           <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_COLORS[item.status] || ''}`}>

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase-browser';
 import { apiFetch } from '@/lib/api-fetch';
 import CodeInput from '@/components/CodeInput';
+import KitViabilityNotice from '@/components/KitViabilityNotice';
 
 type Stage = 'scan' | 'work' | 'submitted';
 
@@ -160,6 +161,13 @@ export default function SampleAndSubmit() {
       </div>
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
+      {kit && (
+        <KitViabilityNotice
+          status={kit.status}
+          collectedAt={kit.collected_at || kit.collectedAt}
+          processedAt={kit.processed_at || kit.processedAt}
+        />
+      )}
 
       {stage === 'scan' && (
         <section className="rounded-2xl border bg-white p-6 shadow-sm">

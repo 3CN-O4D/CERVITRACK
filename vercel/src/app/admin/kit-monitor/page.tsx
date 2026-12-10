@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { apiFetch } from '@/lib/api-fetch';
 import CodeInput from '@/components/CodeInput';
+import KitViabilityNotice from '@/components/KitViabilityNotice';
 
 interface KitLedgerItem {
   id: number;
@@ -13,6 +14,10 @@ interface KitLedgerItem {
   facilityId: string;
   patientName: string;
   currentLocation: string;
+  collected_at?: string | null;
+  collectedAt?: string | null;
+  processed_at?: string | null;
+  processedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -200,6 +205,11 @@ export default function KitMonitorPage() {
               <span className="text-sm text-gray-500">{located.facilityId || 'No facility'}</span>
               <span className="text-xs text-gray-400">Last movement {timeAgo(located.updatedAt)}</span>
             </div>
+            <KitViabilityNotice
+              status={located.status}
+              collectedAt={located.collectedAt || located.collected_at}
+              processedAt={located.processedAt || located.processed_at}
+            />
             <Link href="/admin/kit-inventory" className="mt-2 inline-block text-xs font-semibold text-sky-700 hover:underline">
               Open full history in Kit Inventory →
             </Link>
