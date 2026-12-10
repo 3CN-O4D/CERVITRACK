@@ -58,6 +58,8 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
   const [notifyForm, setNotifyForm] = useState({ title: '', message: '', type: 'info' });
   const [bookModal, setBookModal] = useState(false);
   const [bookForm, setBookForm] = useState({ date: '', time: '', title: '', notes: '', custom_text: '' });
+  const [bookError, setBookError] = useState('');
+  const [booking, setBooking] = useState(false);
   const [success, setSuccess] = useState('');
 
   const [providerId, setProviderId] = useState('');
@@ -114,17 +116,25 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
   }
 
   async function bookAppointment() {
+    setBooking(true);
+    setBookError('');
     try {
-      await apiFetch('/api/appointments/book', {
+      const res = await apiFetch('/api/appointments/book', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_id: id, provider_id: providerId, ...bookForm, status: 'upcoming' }),
       });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Failed to book appointment');
       setSuccess('Appointment booked');
       setBookModal(false);
       setBookForm({ date: '', time: '', title: '', notes: '', custom_text: '' });
-      fetchPatient();
-    } catch {}
+      await fetchPatient();
+    } catch (error: unknown) {
+      setBookError(error instanceof Error ? error.message : 'Failed to book appointment');
+    } finally {
+      setBooking(false);
+    }
   }
 
   if (loading) return <div className="min-h-screen bg-blue-50 flex items-center justify-center text-gray-400">Loading...</div>;
@@ -152,7 +162,7 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
             <div className="flex gap-2">
               <button onClick={() => setNotifyModal(true)}
                 className="bg-amber-600 hover:bg-amber-700 text-white px-4 py-2 rounded-lg text-sm font-medium">Send Notification</button>
-              <button onClick={() => setBookModal(true)}
+              <button onClick={() => { setBookError(''); setBookModal(true); }}
                 className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-2 rounded-lg text-sm font-medium">Book Appointment</button>
             </div>
           </div>
@@ -330,6 +340,7 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
           <div className="bg-white rounded-2xl w-full max-w-lg p-6">
             <h3 className="text-lg font-bold text-gray-900 mb-1">Book Appointment</h3>
             <p className="text-sm text-gray-500 mb-4">For {patient.name}</p>
+            {bookError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{bookError}</p>}
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Title</label>
@@ -355,8 +366,8 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
               </div>
             </div>
             <div className="flex gap-3 mt-6">
-              <button onClick={() => setBookModal(false)} className="flex-1 border border-gray-200 text-gray-700 px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50">Cancel</button>
-              <button onClick={bookAppointment} className="flex-1 bg-blue-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800">Book</button>
+              <button onClick={() => setBookModal(false)} disabled={booking} className="flex-1 border border-gray-200 text-gray-700 px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-gray-50 disabled:opacity-50">Cancel</button>
+              <button onClick={bookAppointment} disabled={booking} className="flex-1 bg-blue-700 text-white px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-blue-800 disabled:opacity-50">{booking ? 'Booking…' : 'Book'}</button>
             </div>
           </div>
         </div>

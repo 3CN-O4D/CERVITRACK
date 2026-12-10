@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
+import { appointmentErrorResponse } from '@/lib/appointment-errors';
 
 export async function POST(request: NextRequest) {
   try {
@@ -28,7 +29,7 @@ export async function POST(request: NextRequest) {
     if (error) throw error;
 
     return NextResponse.json(appointment, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  } catch (error: unknown) {
+    return appointmentErrorResponse(error, 'Could not create appointment');
   }
 }

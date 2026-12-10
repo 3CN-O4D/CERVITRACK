@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
+import { appointmentErrorResponse } from '@/lib/appointment-errors';
 const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const APPOINTMENT_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const APPOINTMENT_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 
 async function resolveClinicianUserId(provider: any): Promise<string | null> {
   const email = provider?.email;
@@ -25,8 +28,15 @@ export async function POST(request: NextRequest) {
     const scopedId = resolveUserScope(user, claimed);
     if (!scopedId) return forbidden();
 
-    if (!date || !time) {
-      return NextResponse.json({ error: 'Date and time are required' }, { status: 400 });
+    if (
+      typeof date !== 'string' ||
+      !APPOINTMENT_DATE_RE.test(date) ||
+      Number.isNaN(new Date(`${date}T00:00:00.000Z`).getTime()) ||
+      new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) !== date ||
+      typeof time !== 'string' ||
+      !APPOINTMENT_TIME_RE.test(time)
+    ) {
+      return NextResponse.json({ error: 'Choose a valid date and time' }, { status: 400 });
     }
 
     let provider: any = null;
@@ -126,8 +136,8 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(data, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+  } catch (error: unknown) {
+    return appointmentErrorResponse(error, 'Could not create appointment');
   }
 }
 

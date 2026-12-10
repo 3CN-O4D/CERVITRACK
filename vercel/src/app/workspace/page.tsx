@@ -62,9 +62,24 @@ interface ChatMessage {
   created_at: string;
 }
 
+interface AvailabilityBlock {
+  id: number;
+  date: string;
+  all_day: boolean;
+  start_time: string | null;
+  end_time: string | null;
+  reason: string;
+}
+
 const SCREENING_TYPES = ['VIA', 'Pap Smear', 'HPV DNA Test', 'Colposcopy'];
 const RESULTS = ['Normal', 'Abnormal', 'Inconclusive', 'Positive', 'Negative'];
 const RISK_LEVELS = ['low', 'medium', 'high', 'critical'];
+
+function localDateInputValue() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
+}
 
 export default function WorkspaceDashboard() {
   const router = useRouter();
@@ -81,7 +96,7 @@ export default function WorkspaceDashboard() {
   const [providerId, setProviderId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'dashboard' | 'patients' | 'screenings' | 'new-screening' | 'appointments' | 'messages'>('dashboard');
+  const [tab, setTab] = useState<'dashboard' | 'patients' | 'screenings' | 'new-screening' | 'appointments' | 'messages' | 'availability'>('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
   const [doctorId, setDoctorId] = useState('');
   const [doctorName, setDoctorName] = useState('');
@@ -109,6 +124,17 @@ export default function WorkspaceDashboard() {
   const [apptNotes, setApptNotes] = useState('');
   const [appointmentFilter, setAppointmentFilter] = useState('active');
   const [appointmentActionId, setAppointmentActionId] = useState<string | null>(null);
+  const [availabilityBlocks, setAvailabilityBlocks] = useState<AvailabilityBlock[]>([]);
+  const [availabilityDate, setAvailabilityDate] = useState('');
+  const [availabilityAllDay, setAvailabilityAllDay] = useState(true);
+  const [availabilityStart, setAvailabilityStart] = useState('');
+  const [availabilityEnd, setAvailabilityEnd] = useState('');
+  const [availabilityReason, setAvailabilityReason] = useState('');
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilitySaving, setAvailabilitySaving] = useState(false);
+  const [availabilityActionId, setAvailabilityActionId] = useState<number | null>(null);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [availabilitySuccess, setAvailabilitySuccess] = useState('');
 
   useEffect(() => {
     checkAuth();
@@ -182,6 +208,71 @@ export default function WorkspaceDashboard() {
     const result = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(result.error || 'Could not load messages');
     setConversations(Array.isArray(result) ? result : []);
+  }
+
+  async function loadAvailability() {
+    setAvailabilityLoading(true);
+    setAvailabilityError('');
+    try {
+      const res = await apiFetch('/api/providers/availability');
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Could not load availability blocks');
+      if (!Array.isArray(result)) throw new Error('The availability response was invalid');
+      setAvailabilityBlocks(result);
+    } catch (availabilityLoadError: unknown) {
+      setAvailabilityError(availabilityLoadError instanceof Error ? availabilityLoadError.message : 'Could not load availability blocks');
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  }
+
+  async function createAvailabilityBlock(event: React.FormEvent) {
+    event.preventDefault();
+    setAvailabilitySaving(true);
+    setAvailabilityError('');
+    setAvailabilitySuccess('');
+    try {
+      const res = await apiFetch('/api/providers/availability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: availabilityDate,
+          all_day: availabilityAllDay,
+          start_time: availabilityStart,
+          end_time: availabilityEnd,
+          reason: availabilityReason,
+        }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Could not block this time');
+      setAvailabilitySuccess('Availability block saved.');
+      setAvailabilityStart('');
+      setAvailabilityEnd('');
+      setAvailabilityReason('');
+      await loadAvailability();
+    } catch (availabilityCreateError: unknown) {
+      setAvailabilityError(availabilityCreateError instanceof Error ? availabilityCreateError.message : 'Could not block this time');
+    } finally {
+      setAvailabilitySaving(false);
+    }
+  }
+
+  async function removeAvailabilityBlock(block: AvailabilityBlock) {
+    if (!window.confirm(`Remove this availability block? ${block.reason}`)) return;
+    setAvailabilityActionId(block.id);
+    setAvailabilityError('');
+    setAvailabilitySuccess('');
+    try {
+      const res = await apiFetch(`/api/providers/availability/${block.id}`, { method: 'DELETE' });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Could not remove availability block');
+      setAvailabilitySuccess('Availability block removed.');
+      await loadAvailability();
+    } catch (availabilityRemoveError: unknown) {
+      setAvailabilityError(availabilityRemoveError instanceof Error ? availabilityRemoveError.message : 'Could not remove availability block');
+    } finally {
+      setAvailabilityActionId(null);
+    }
   }
 
   async function openConversation(conversation: ChatConversation) {
@@ -396,6 +487,7 @@ export default function WorkspaceDashboard() {
   const tabs: { key: typeof tab; label: string; icon: string }[] = [
     { key: 'dashboard', label: 'Dashboard', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
     { key: 'messages', label: 'Messages', icon: 'M2.25 12c0 1.48.57 2.82 1.5 3.82V21l4.08-2.04c1.23.52 2.61.81 4.17.81 5.38 0 9.75-3.49 9.75-7.8s-4.37-7.8-9.75-7.8S2.25 7.69 2.25 12z' },
+    { key: 'availability', label: 'Availability', icon: 'M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z' },
     { key: 'patients', label: 'Patients', icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z' },
     { key: 'screenings', label: 'Screenings', icon: 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { key: 'new-screening', label: 'New Screening', icon: 'M12 4.5v15m7.5-7.5h-15' },
@@ -415,7 +507,7 @@ export default function WorkspaceDashboard() {
         </div>
         <nav className="flex-1 space-y-1 px-3 py-5">
           {tabs.map(t => (
-            <button key={t.key} onClick={() => { setTab(t.key); setMenuOpen(false); }}
+            <button key={t.key} onClick={() => { setTab(t.key); setMenuOpen(false); if (t.key === 'availability') loadAvailability(); }}
               className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium transition-colors ${
                 tab === t.key ? 'bg-emerald-700 text-white' : 'text-emerald-100 hover:bg-white/10'
               }`}>
@@ -744,6 +836,104 @@ export default function WorkspaceDashboard() {
               </section>
             </div>
           </>
+        )}
+
+        {tab === 'availability' && (
+          <div className="space-y-5">
+            <section className="rounded-xl border border-emerald-100 bg-emerald-50 px-5 py-4">
+              <h2 className="font-semibold text-emerald-950">Manage your availability</h2>
+              <p className="mt-1 text-sm text-emerald-800">
+                Block a full day or a time range. Patients cannot book during a block. Existing appointments must be cancelled or moved first.
+              </p>
+            </section>
+
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,420px)_1fr]">
+              <section className="rounded-xl border border-gray-200 bg-white p-5">
+                <h3 className="font-semibold text-gray-900">Add unavailable time</h3>
+                <form onSubmit={createAvailabilityBlock} className="mt-4 space-y-4">
+                  <div>
+                    <label htmlFor="availability-date" className="mb-1 block text-sm font-medium text-gray-700">Date</label>
+                    <input id="availability-date" type="date" min={localDateInputValue()} required
+                      value={availabilityDate} onChange={(event) => setAvailabilityDate(event.target.value)}
+                      className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-700">
+                    <input type="checkbox" checked={availabilityAllDay}
+                      onChange={(event) => setAvailabilityAllDay(event.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300 text-emerald-700 focus:ring-emerald-600" />
+                    Unavailable all day
+                  </label>
+                  {!availabilityAllDay && (
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="availability-start" className="mb-1 block text-sm font-medium text-gray-700">From</label>
+                        <input id="availability-start" type="time" required value={availabilityStart}
+                          onChange={(event) => setAvailabilityStart(event.target.value)}
+                          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                      </div>
+                      <div>
+                        <label htmlFor="availability-end" className="mb-1 block text-sm font-medium text-gray-700">Until</label>
+                        <input id="availability-end" type="time" required value={availabilityEnd}
+                          onChange={(event) => setAvailabilityEnd(event.target.value)}
+                          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                      </div>
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="availability-reason" className="mb-1 block text-sm font-medium text-gray-700">Reason</label>
+                    <textarea id="availability-reason" required maxLength={250} rows={3}
+                      value={availabilityReason} onChange={(event) => setAvailabilityReason(event.target.value)}
+                      placeholder="e.g. Clinic closed, training, or leave"
+                      className="w-full resize-none rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+                    <p className="mt-1 text-right text-xs text-gray-400">{availabilityReason.length}/250</p>
+                  </div>
+                  {availabilityError && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{availabilityError}</p>}
+                  {availabilitySuccess && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{availabilitySuccess}</p>}
+                  <button type="submit" disabled={availabilitySaving || !availabilityDate || !availabilityReason.trim()}
+                    className="w-full rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+                    {availabilitySaving ? 'Saving…' : 'Block this time'}
+                  </button>
+                </form>
+              </section>
+
+              <section className="rounded-xl border border-gray-200 bg-white">
+                <div className="border-b border-gray-100 px-5 py-4">
+                  <h3 className="font-semibold text-gray-900">Upcoming blocks ({availabilityBlocks.length})</h3>
+                </div>
+                {availabilityLoading ? (
+                  <p className="px-5 py-8 text-center text-sm text-gray-400">Loading availability…</p>
+                ) : availabilityBlocks.length === 0 ? (
+                  <p className="px-5 py-8 text-center text-sm text-gray-400">No upcoming availability blocks</p>
+                ) : (
+                  <div className="divide-y divide-gray-100">
+                    {availabilityBlocks.map((block) => (
+                      <div key={block.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                        <div>
+                          <p className="text-sm font-semibold text-gray-900">
+                            {new Date(`${block.date}T12:00:00`).toLocaleDateString('en-KE', {
+                              weekday: 'short',
+                              day: 'numeric',
+                              month: 'short',
+                              year: 'numeric',
+                            })}
+                            <span className="ml-2 font-medium text-gray-600">
+                              {block.all_day ? 'All day' : `${block.start_time?.slice(0, 5)}–${block.end_time?.slice(0, 5)}`}
+                            </span>
+                          </p>
+                          <p className="mt-1 text-sm text-gray-600">{block.reason}</p>
+                        </div>
+                        <button type="button" onClick={() => removeAvailabilityBlock(block)}
+                          disabled={availabilityActionId === block.id}
+                          className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+                          {availabilityActionId === block.id ? 'Removing…' : 'Remove'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+          </div>
         )}
 
         {tab === 'appointments' && (
