@@ -1,5 +1,11 @@
 import { supabaseAdmin } from './supabase-admin';
 
+const UUID_RE = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function uuidOrNull(value?: string) {
+  return value && UUID_RE.test(value) ? value : null;
+}
+
 export async function getKit(barcode: string) {
   const { data: kit, error } = await supabaseAdmin
     .from('sample_kits')
@@ -112,12 +118,12 @@ export async function getKitStats(facilityId?: string) {
   };
 }
 
-async function addEvent(kitId: number, action: string, scannedBy: string, scannedByName: string, location?: string, facilityId?: string, notes?: string) {
+async function addEvent(kitId: number, action: string, scannedBy: string | undefined, scannedByName: string, location?: string, facilityId?: string, notes?: string) {
   await supabaseAdmin.from('sample_kit_events').insert({
     kit_id: kitId,
     event_type: action,
     event_data: { location, facilityId, notes },
-    performed_by: scannedBy || null,
+    performed_by: uuidOrNull(scannedBy),
     performed_by_name: scannedByName || '',
   });
 }
@@ -133,14 +139,14 @@ export async function registerKit(barcode: string, data: { facilityId?: string; 
       kit_type: data.kitType || 'HPV_DNA_SELF',
       status: 'REGISTERED',
       facility_id: data.facilityId || 'home',
-      registered_by: data.registeredBy || 'system',
+      registered_by: uuidOrNull(data.registeredBy),
       registered_by_name: data.registeredByName || 'System',
     })
     .select()
     .single();
 
   if (error) throw error;
-  await addEvent(kit.id, 'REGISTERED', data.registeredBy || 'system', data.registeredByName || 'System', undefined, data.facilityId, 'Kit registered');
+  await addEvent(kit.id, 'REGISTERED', data.registeredBy, data.registeredByName || 'System', undefined, data.facilityId, 'Kit registered');
   return { kit: await getKit(barcode) };
 }
 
@@ -262,7 +268,7 @@ export async function bulkRegisterKits(barcodes: string[], data: { facilityId?: 
           kit_type: data.kitType || 'HPV_DNA_SELF',
           status: 'REGISTERED',
           facility_id: data.facilityId || 'home',
-          registered_by: data.registeredBy || 'system',
+          registered_by: uuidOrNull(data.registeredBy),
           registered_by_name: data.registeredByName || 'System',
         })
         .select()
@@ -274,7 +280,7 @@ export async function bulkRegisterKits(barcodes: string[], data: { facilityId?: 
         continue;
       }
 
-      await addEvent(kit.id, 'REGISTERED', data.registeredBy || 'system', data.registeredByName || 'System', undefined, data.facilityId, 'Kit registered (bulk)');
+      await addEvent(kit.id, 'REGISTERED', data.registeredBy, data.registeredByName || 'System', undefined, data.facilityId, 'Kit registered (bulk)');
       results.registered++;
       results.details.push({ barcode, status: 'registered' });
     } catch (e: any) {

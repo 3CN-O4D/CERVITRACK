@@ -100,15 +100,15 @@ export default function KitPage() {
 
       if (type === 'register') {
         body.facilityId = 'home';
-        body.registeredBy = 'self';
+        body.registeredBy = session?.user?.id || '';
         body.registeredByName = 'Patient (Self-Registration)';
       } else if (type === 'pair') {
         body.patientId = session?.user?.id || 'unknown';
         body.patientName = session?.user?.user_metadata?.full_name || 'Patient';
-        body.pairedBy = 'self';
+        body.pairedBy = session?.user?.id || '';
         body.pairedByName = 'Patient (Self-Pairing)';
       } else if (type === 'collect') {
-        body.collectedBy = 'self';
+        body.collectedBy = session?.user?.id || '';
         body.collectedByName = 'Patient (Self-Collection)';
         body.collectionMethod = extra?.method || 'HPV_SELF';
         body.location = 'home';

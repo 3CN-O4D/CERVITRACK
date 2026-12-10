@@ -29,6 +29,7 @@ interface Facility {
 }
 
 interface Profile {
+  id: string;
   name: string;
   phone: string;
   county: string;
@@ -95,7 +96,7 @@ function buildOfflineHtml() {
 
 export default function PatientSelfSampling() {
   const [stage, setStage] = useState<Stage>('order');
-  const [profile, setProfile] = useState<Profile>({ name: '', phone: '', county: '', sub_county: '' });
+  const [profile, setProfile] = useState<Profile>({ id: '', name: '', phone: '', county: '', sub_county: '' });
   const [barcode, setBarcode] = useState('');
   const [kit, setKit] = useState<any>(null);
   const [contactPhone, setContactPhone] = useState('');
@@ -124,6 +125,7 @@ export default function PatientSelfSampling() {
         .maybeSingle();
       if (data) {
         setProfile({
+          id: session.user.id,
           name: data.name || '',
           phone: data.phone || '',
           county: data.county || '',
@@ -207,7 +209,7 @@ export default function PatientSelfSampling() {
           action: 'register',
           barcode: barcode.trim(),
           facilityId: 'home',
-          registeredBy: 'self',
+          registeredBy: profile.id,
           registeredByName: profile.name || 'Patient (Self-Registration)',
         }),
       });
@@ -240,7 +242,7 @@ export default function PatientSelfSampling() {
           barcode: barcode.trim(),
           patientId: session.user.id,
           patientName: profile.name || 'Patient',
-          pairedBy: 'self',
+          pairedBy: profile.id,
           pairedByName: profile.name || 'Patient (Self)',
         }),
       });
@@ -286,7 +288,7 @@ export default function PatientSelfSampling() {
         body: JSON.stringify({
           action: 'collect-patient',
           barcode: barcode.trim(),
-          collectedBy: 'self',
+          collectedBy: profile.id,
           collectedByName: profile.name || 'Patient (Self-Collection)',
           collectionMethod: 'HPV_SELF',
           location: 'home',

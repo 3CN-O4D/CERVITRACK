@@ -94,7 +94,7 @@ export default function SampleAndSubmit() {
           barcode: kit.barcode,
           patientId: profile.id,
           patientName: profile.name,
-          pairedBy: 'self',
+          pairedBy: profile.id,
           pairedByName: profile.name,
         }),
       });
