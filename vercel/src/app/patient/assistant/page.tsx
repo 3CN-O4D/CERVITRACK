@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { apiFetch } from '@/lib/api-fetch';
 
 interface Message {
   id: string;
@@ -8,7 +9,7 @@ interface Message {
   sender: 'user' | 'ai';
 }
 
-const WELCOME_SUGGESTIONS = [
+const SUGGESTIONS = [
   'What is HPV?',
   'How to prevent cervical cancer?',
   'When should I screen?',
@@ -16,92 +17,64 @@ const WELCOME_SUGGESTIONS = [
   'Cervical cancer symptoms',
 ];
 
-const RESPONSES: { keywords: string[]; response: string; followUps: string[] }[] = [
-  {
-    keywords: ['what is hpv', "what's hpv", 'hpv meaning'],
-    response:
-      'HPV (Human Papillomavirus) is a very common virus. Most sexually active people get it at some point. There are over 100 types — some cause genital warts, others can cause cancer.',
-    followUps: ['How do you get HPV?', 'Can HPV be cured?', 'What are high-risk HPV types?'],
-  },
-  {
-    keywords: ['cervical cancer screening', 'pap smear', 'get screened', 'when should i screen'],
-    response:
-      'Cervical screening checks for abnormal cells on the cervix before they become cancer. In Kenya, screening is recommended every 3-5 years for women 25-49.',
-    followUps: ['How is a Pap smear done?', 'Does Pap smear hurt?', 'Where to get screened in Kenya?'],
-  },
-  {
-    keywords: ['hpv vaccine', 'vaccination', 'gardasil', 'vaccine in kenya'],
-    response:
-      'The HPV vaccine protects against the most common cancer-causing HPV types. In Kenya, the vaccine is free for 9-14 year old girls through the national program.',
-    followUps: ['Is HPV vaccine safe?', 'HPV vaccine side effects', 'Where to get HPV vaccine in Kenya?'],
-  },
-  {
-    keywords: ['cervical cancer', 'cervical cancer symptoms'],
-    response:
-      "Cervical cancer starts in the cells lining the cervix. Nearly all cases are caused by persistent high-risk HPV infection. Early cervical cancer has NO symptoms — that's why screening is critical.",
-    followUps: ['Cervical cancer treatment', 'Cervical cancer survival rate', 'Cervical cancer in Kenya statistics'],
-  },
-  {
-    keywords: ['how to prevent cervical cancer', 'prevent cervical cancer'],
-    response:
-      "Cervical cancer is one of the most preventable cancers! 1) Get the HPV vaccine, 2) Get regular screening, 3) Don't smoke, 4) Use condoms, 5) Limit sexual partners.",
-    followUps: ['Best diet for cervical health', 'Exercise and cancer prevention', 'How often to screen for prevention?'],
-  },
-];
-
-function shuffle<T>(arr: T[]): T[] {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-
-function getAssistantResponse(question: string): { response: string; followUps: string[] } {
-  const q = question.toLowerCase().trim();
-  for (const entry of RESPONSES) {
-    if (entry.keywords.some((kw) => q.includes(kw))) {
-      return { response: entry.response, followUps: entry.followUps };
-    }
-  }
-  return {
-    response:
-      "I'm still learning! For specific medical advice, please consult a healthcare provider or use the Telehealth chat.",
-    followUps: ['What is HPV?', 'How to prevent?', 'When to screen?', 'Vaccine info', 'HPV symptoms'],
-  };
-}
-
 export default function AssistantPage() {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'welcome',
-      text: "Hello! I'm your CerviTrack health assistant. Ask me anything about HPV, cervical cancer, screening, or prevention. I'll suggest follow-up questions based on what you ask.",
+      text: "Hello! I'm CerviTrack's AI health education assistant. Ask me about HPV, cervical cancer prevention, screening, or vaccines.",
       sender: 'ai',
     },
   ]);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
-  const [suggestions, setSuggestions] = useState<string[]>(WELCOME_SUGGESTIONS);
+  const [error, setError] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, typing]);
 
-  const ask = useCallback((question: string) => {
+  const ask = useCallback(async (question: string) => {
     const q = question.trim();
     if (!q || typing) return;
+    const userMessage = { id: `user-${Date.now()}`, text: q, sender: 'user' as const };
+    const outgoingMessages = [...messages, userMessage].slice(-12).map((message) => ({
+      role: message.sender === 'ai' ? 'assistant' : 'user',
+      content: message.text,
+    }));
+
     setInput('');
-    setMessages((prev) => [...prev, { id: Date.now() + '-u', text: q, sender: 'user' }]);
+    setError('');
+    setMessages((prev) => [...prev, userMessage]);
     setTyping(true);
-    setTimeout(() => {
-      const result = getAssistantResponse(q);
-      setMessages((prev) => [...prev, { id: Date.now() + '-a', text: result.response, sender: 'ai' }]);
-      setSuggestions(shuffle(result.followUps).slice(0, 5));
+    try {
+      const response = await apiFetch('/api/assistant/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: outgoingMessages }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || `Assistant request failed (${response.status})`);
+      }
+      if (
+        !result ||
+        typeof result !== 'object' ||
+        !('reply' in result) ||
+        typeof result.reply !== 'string' ||
+        !result.reply.trim()
+      ) {
+        throw new Error('The assistant returned an empty response. Please try again.');
+      }
+      setMessages((prev) => [...prev, { id: `assistant-${Date.now()}`, text: result.reply.trim(), sender: 'ai' }]);
+    } catch (requestError: unknown) {
+      setMessages((prev) => prev.filter((message) => message.id !== userMessage.id));
+      setInput(q);
+      setError(requestError instanceof Error ? requestError.message : 'Could not reach the assistant. Please try again.');
+    } finally {
       setTyping(false);
-    }, 600);
-  }, [typing]);
+    }
+  }, [messages, typing]);
 
   return (
     <div className="mx-auto flex h-[calc(100vh-9rem)] max-w-3xl flex-col rounded-3xl border border-gray-200 bg-white">
@@ -109,9 +82,15 @@ export default function AssistantPage() {
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-xl">🧠</div>
         <div>
           <p className="font-extrabold">AI Health Assistant</p>
-          <p className="text-xs font-semibold text-success">Online</p>
+          <p className="text-xs font-semibold text-success">NVIDIA-powered health education</p>
         </div>
       </div>
+
+      <div className="border-b border-blue-100 bg-blue-50 px-4 py-2 text-xs leading-5 text-blue-900">
+        Replies are generated by NVIDIA AI and are for general education, not diagnosis. Avoid sharing names, ID numbers, phone numbers, or other identifying details.
+      </div>
+
+      {error && <div role="alert" className="border-b border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {messages.map((m) => (
@@ -147,11 +126,13 @@ export default function AssistantPage() {
       </div>
 
       <div className="flex flex-wrap gap-1.5 border-t border-gray-100 px-3 py-2">
-        {suggestions.map((s) => (
+        {SUGGESTIONS.map((s) => (
           <button
             key={s}
+            type="button"
+            disabled={typing}
             onClick={() => ask(s)}
-            className="rounded-2xl border border-primary/40 bg-primary-light px-3 py-1.5 text-xs font-bold text-primary">
+            className="rounded-2xl border border-primary/40 bg-primary-light px-3 py-1.5 text-xs font-bold text-primary disabled:opacity-50">
             {s}
           </button>
         ))}
@@ -161,6 +142,7 @@ export default function AssistantPage() {
         <textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          disabled={typing}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault();
@@ -168,6 +150,7 @@ export default function AssistantPage() {
             }
           }}
           rows={1}
+          maxLength={2000}
           placeholder="Ask about HPV, screening..."
           className="max-h-24 flex-1 resize-none rounded-3xl border border-gray-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-primary"
         />
