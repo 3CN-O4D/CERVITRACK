@@ -206,6 +206,9 @@ export default function PatientAppointments() {
         {filtered.map((a) => {
           const past = isPast(a.date) && a.status === 'upcoming';
           const d = a.date ? new Date(a.date + 'T12:00:00') : null;
+          const doctor = providers.find((provider) => provider.id === a.provider_id);
+          const doctorName = doctor?.name || a.doctor_name ||
+            (a.title?.startsWith('Appointment with ') ? a.title.slice('Appointment with '.length) : '');
           return (
             <div key={a.id} className="rounded-2xl border bg-white p-4 shadow-sm">
               <div className="flex items-start gap-3">
@@ -215,6 +218,7 @@ export default function PatientAppointments() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-bold">{a.title || 'Appointment'}</p>
+                  {doctorName && <p className="truncate text-xs font-medium text-primary">Doctor: {doctorName}</p>}
                   <p className="truncate text-xs text-gray-500">{a.facility_name || 'Facility TBD'}</p>
                   {a.time && <p className="mt-0.5 text-xs text-gray-500">{a.date} at {a.time}</p>}
                 </div>
@@ -228,6 +232,14 @@ export default function PatientAppointments() {
                 </div>
               )}
               {a.notes && <p className="mt-2 text-xs italic text-gray-500">{a.notes}</p>}
+              {a.provider_id && (
+                <Link
+                  href={`/patient/messages?contact=${encodeURIComponent(a.provider_id)}`}
+                  className="mt-3 inline-block rounded-lg border border-primary/30 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/5"
+                >
+                  Chat with doctor
+                </Link>
+              )}
               {(a.status === 'pending' || a.status === 'upcoming') && (
                 <button
                   type="button"

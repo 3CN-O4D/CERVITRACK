@@ -72,7 +72,20 @@ export async function GET(request: NextRequest) {
     const merged = Array.from(results.values()).sort(
       (a, b) => new Date(b.last_time || 0).getTime() - new Date(a.last_time || 0).getTime()
     );
-    return NextResponse.json(merged);
+    const conversationPatientIds = Array.from(new Set(merged.map((conversation) => conversation.user_id).filter(Boolean)));
+    if (!conversationPatientIds.length) return NextResponse.json(merged);
+
+    const { data: patients, error: patientError } = await supabaseAdmin
+      .from('users')
+      .select('id, name, patient_id')
+      .in('id', conversationPatientIds);
+    if (patientError) throw patientError;
+    const patientById = new Map((patients || []).map((patient) => [patient.id, patient]));
+    return NextResponse.json(merged.map((conversation) => ({
+      ...conversation,
+      patient_name: patientById.get(conversation.user_id)?.name || '',
+      patient_id: patientById.get(conversation.user_id)?.patient_id || '',
+    })));
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }

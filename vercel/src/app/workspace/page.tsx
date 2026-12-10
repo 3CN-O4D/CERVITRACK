@@ -44,6 +44,24 @@ interface Appointment {
   created_at: string;
 }
 
+interface ChatConversation {
+  id: string;
+  user_id: string;
+  contact_name: string;
+  last_message: string;
+  last_time: string;
+  unread: number;
+  patient_name?: string;
+  patient_id?: string;
+}
+
+interface ChatMessage {
+  id: string;
+  sender_id: string;
+  content: string;
+  created_at: string;
+}
+
 const SCREENING_TYPES = ['VIA', 'Pap Smear', 'HPV DNA Test', 'Colposcopy'];
 const RESULTS = ['Normal', 'Abnormal', 'Inconclusive', 'Positive', 'Negative'];
 const RISK_LEVELS = ['low', 'medium', 'high', 'critical'];
@@ -53,11 +71,19 @@ export default function WorkspaceDashboard() {
   const [patients, setPatients] = useState<Patient[]>([]);
   const [screenings, setScreenings] = useState<Screening[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [conversations, setConversations] = useState<ChatConversation[]>([]);
+  const [activeConversation, setActiveConversation] = useState<ChatConversation | null>(null);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
+  const [chatDraft, setChatDraft] = useState('');
+  const [chatError, setChatError] = useState('');
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatSending, setChatSending] = useState(false);
   const [providerId, setProviderId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'dashboard' | 'patients' | 'screenings' | 'new-screening' | 'appointments'>('dashboard');
+  const [tab, setTab] = useState<'dashboard' | 'patients' | 'screenings' | 'new-screening' | 'appointments' | 'messages'>('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
+  const [doctorId, setDoctorId] = useState('');
   const [doctorName, setDoctorName] = useState('');
   const [doctorEmail, setDoctorEmail] = useState('');
   const [doctorHospital, setDoctorHospital] = useState('');
@@ -95,6 +121,7 @@ export default function WorkspaceDashboard() {
       router.push('/login/clinician');
       return;
     }
+    setDoctorId(session.user.id);
     const { data: profile } = await supabase
       .from('users')
       .select('name, email')
@@ -138,10 +165,72 @@ export default function WorkspaceDashboard() {
         const result = await appointmentsRes.json().catch(() => ({}));
         throw new Error(result.error || `Could not load appointments (${appointmentsRes.status})`);
       }
+      try {
+        await loadChatConversations();
+      } catch (chatLoadError: unknown) {
+        setChatError(chatLoadError instanceof Error ? chatLoadError.message : 'Could not load messages');
+      }
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Failed to load data');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadChatConversations() {
+    const res = await apiFetch('/api/chats/conversations');
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(result.error || 'Could not load messages');
+    setConversations(Array.isArray(result) ? result : []);
+  }
+
+  async function openConversation(conversation: ChatConversation) {
+    setActiveConversation(conversation);
+    setChatMessages([]);
+    setChatLoading(true);
+    setChatError('');
+    try {
+      const res = await apiFetch(`/api/chats/messages?conversation_id=${encodeURIComponent(conversation.id)}`);
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Could not load this conversation');
+      setChatMessages(Array.isArray(result) ? result : []);
+      const readRes = await apiFetch(`/api/chats/conversations/${conversation.id}/read`, { method: 'PUT' });
+      if (!readRes.ok) {
+        const readError = await readRes.json().catch(() => ({}));
+        throw new Error(readError.error || 'Messages loaded, but could not mark them as read');
+      }
+      setConversations((items) => items.map((item) =>
+        item.id === conversation.id ? { ...item, unread: 0 } : item
+      ));
+    } catch (conversationError: unknown) {
+      setChatError(conversationError instanceof Error ? conversationError.message : 'Could not load this conversation');
+    } finally {
+      setChatLoading(false);
+    }
+  }
+
+  async function sendChatMessage() {
+    if (!activeConversation || !chatDraft.trim()) return;
+    setChatSending(true);
+    setChatError('');
+    try {
+      const res = await apiFetch('/api/chats/messages/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          conversation_id: activeConversation.id,
+          content: chatDraft.trim(),
+        }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.error || 'Could not send message');
+      setChatDraft('');
+      await openConversation(activeConversation);
+      await loadChatConversations();
+    } catch (sendError: unknown) {
+      setChatError(sendError instanceof Error ? sendError.message : 'Could not send message');
+    } finally {
+      setChatSending(false);
     }
   }
 
@@ -172,6 +261,10 @@ export default function WorkspaceDashboard() {
     () => appointments
       .filter((appointment) => appointment.status === 'upcoming' || appointment.status === 'pending')
       .sort((a, b) => new Date(`${a.date}T${a.time || '00:00'}`).getTime() - new Date(`${b.date}T${b.time || '00:00'}`).getTime()),
+    [appointments]
+  );
+  const cancelledAppointments = useMemo(
+    () => appointments.filter((appointment) => appointment.status === 'cancelled'),
     [appointments]
   );
 
@@ -302,6 +395,7 @@ export default function WorkspaceDashboard() {
 
   const tabs: { key: typeof tab; label: string; icon: string }[] = [
     { key: 'dashboard', label: 'Dashboard', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z' },
+    { key: 'messages', label: 'Messages', icon: 'M2.25 12c0 1.48.57 2.82 1.5 3.82V21l4.08-2.04c1.23.52 2.61.81 4.17.81 5.38 0 9.75-3.49 9.75-7.8s-4.37-7.8-9.75-7.8S2.25 7.69 2.25 12z' },
     { key: 'patients', label: 'Patients', icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z' },
     { key: 'screenings', label: 'Screenings', icon: 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z' },
     { key: 'new-screening', label: 'New Screening', icon: 'M12 4.5v15m7.5-7.5h-15' },
@@ -329,6 +423,11 @@ export default function WorkspaceDashboard() {
                 <path strokeLinecap="round" strokeLinejoin="round" d={t.icon} />
               </svg>
               {t.label}
+              {t.key === 'messages' && conversations.some((conversation) => conversation.unread > 0) && (
+                <span className="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-xs">
+                  {conversations.reduce((total, conversation) => total + (conversation.unread || 0), 0)}
+                </span>
+              )}
               {t.key === 'appointments' && upcomingAppointments.length > 0 && (
                 <span className="ml-auto rounded-full bg-emerald-500 px-2 py-0.5 text-xs">{upcomingAppointments.length}</span>
               )}
@@ -395,6 +494,20 @@ export default function WorkspaceDashboard() {
                 </div>
               ))}
             </section>
+            {cancelledAppointments.length > 0 && (
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
+                <div>
+                  <h2 className="font-semibold text-amber-950">Cancelled appointments</h2>
+                  <p className="mt-1 text-sm text-amber-800">
+                    {cancelledAppointments.length} appointment{cancelledAppointments.length === 1 ? '' : 's'} cancelled, including patient cancellations.
+                  </p>
+                </div>
+                <button type="button" onClick={() => { setTab('appointments'); setAppointmentFilter('cancelled'); }}
+                  className="rounded-lg border border-amber-300 px-3 py-2 text-sm font-semibold text-amber-950 hover:bg-amber-100">
+                  Review cancellations
+                </button>
+              </section>
+            )}
             <section className="rounded-xl border border-gray-200 bg-white">
               <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
                 <h2 className="font-semibold text-gray-900">Next appointments</h2>
@@ -551,11 +664,101 @@ export default function WorkspaceDashboard() {
           </div>
         )}
 
+        {tab === 'messages' && (
+          <>
+            {chatError && !activeConversation && (
+              <p role="alert" className="mb-4 rounded-lg border border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">{chatError}</p>
+            )}
+            <div className="grid min-h-[480px] gap-4 lg:grid-cols-[320px_1fr]">
+              <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+              <div className="border-b border-gray-100 px-5 py-4">
+                <h2 className="font-semibold text-gray-900">Patient conversations</h2>
+                <p className="mt-1 text-xs text-gray-500">Patients must grant Care Team consent before their messages appear here.</p>
+              </div>
+              <div className="max-h-[65vh] divide-y divide-gray-50 overflow-y-auto">
+                {conversations.map((conversation) => (
+                  <button key={conversation.id} type="button" onClick={() => openConversation(conversation)}
+                    className={`w-full px-4 py-3 text-left hover:bg-emerald-50 ${activeConversation?.id === conversation.id ? 'bg-emerald-50' : ''}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-sm font-medium text-gray-900">{conversation.patient_name || 'Patient'}</span>
+                      {conversation.unread > 0 && (
+                        <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-700">{conversation.unread}</span>
+                      )}
+                    </div>
+                    <p className="mt-1 truncate text-xs text-gray-500">{conversation.last_message || 'No messages yet'}</p>
+                  </button>
+                ))}
+                {!conversations.length && (
+                  <p className="px-5 py-8 text-center text-sm text-gray-500">
+                    No patient conversations yet. Patients can start a chat after granting you consent in Care Team.
+                  </p>
+                )}
+              </div>
+              </section>
+
+              <section className="flex min-h-[480px] flex-col overflow-hidden rounded-xl border border-gray-200 bg-white">
+              {activeConversation ? (
+                <>
+                  <div className="border-b border-gray-100 px-5 py-4">
+                    <h2 className="font-semibold text-gray-900">{activeConversation.patient_name || 'Patient conversation'}</h2>
+                    {activeConversation.patient_id && (
+                      <Link href={`/clinician/patient/${activeConversation.patient_id}`} className="mt-1 inline-block text-xs font-medium text-emerald-700 hover:underline">
+                        View patient record
+                      </Link>
+                    )}
+                  </div>
+                  {chatError && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-2 text-sm text-red-700">{chatError}</p>}
+                  <div className="flex-1 space-y-3 overflow-y-auto p-5">
+                    {chatLoading ? (
+                      <p className="text-center text-sm text-gray-400">Loading conversation…</p>
+                    ) : chatMessages.map((message) => (
+                      <div key={message.id} className={`flex ${message.sender_id === doctorId ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 ${
+                          message.sender_id === doctorId ? 'bg-emerald-700 text-white' : 'bg-gray-100 text-gray-900'
+                        }`}>
+                          <p className="text-sm">{message.content}</p>
+                          <p className={`mt-1 text-[10px] ${message.sender_id === doctorId ? 'text-emerald-100' : 'text-gray-400'}`}>
+                            {new Date(message.created_at).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                    {!chatLoading && chatMessages.length === 0 && (
+                      <p className="text-center text-sm text-gray-400">Start the conversation with a message.</p>
+                    )}
+                  </div>
+                  <form onSubmit={(event) => { event.preventDefault(); sendChatMessage(); }} className="flex gap-2 border-t border-gray-100 p-4">
+                    <input value={chatDraft} onChange={(event) => setChatDraft(event.target.value)}
+                      placeholder="Type a message…" className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                    <button type="submit" disabled={chatSending || !chatDraft.trim()}
+                      className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                      {chatSending ? 'Sending…' : 'Send'}
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <div className="flex flex-1 items-center justify-center px-6 text-center text-sm text-gray-500">
+                  Select a patient conversation to view and reply.
+                </div>
+              )}
+              </section>
+            </div>
+          </>
+        )}
+
         {tab === 'appointments' && (
           <div className="grid md:grid-cols-2 gap-6">
             <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
               <div className="px-6 py-4 border-b border-gray-100">
                 <h2 className="font-semibold text-gray-900">Appointments</h2>
+                {cancelledAppointments.length > 0 && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <span>{cancelledAppointments.length} cancelled appointment{cancelledAppointments.length === 1 ? '' : 's'} to review (including patient cancellations).</span>
+                    <button type="button" onClick={() => setAppointmentFilter('cancelled')} className="font-semibold underline">
+                      View cancelled
+                    </button>
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {['active', 'all', 'pending', 'upcoming', 'denied', 'cancelled', 'completed'].map((filter) => (
                     <button key={filter} type="button" onClick={() => setAppointmentFilter(filter)}

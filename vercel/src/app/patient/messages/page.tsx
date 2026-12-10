@@ -20,6 +20,7 @@ export default function PatientMessages() {
   const [showPicker, setShowPicker] = useState(false);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [messageError, setMessageError] = useState('');
 
   useEffect(() => {
     async function init() {
@@ -32,25 +33,33 @@ export default function PatientMessages() {
       let target: string | null = null;
       try {
         target = new URLSearchParams(window.location.search).get('contact');
-        const [convRes, contactRes] = await Promise.all([
+        const [convRes, providersRes] = await Promise.all([
           apiFetch('/api/chats/conversations?user_id=' + session.user.id),
-          apiFetch('/api/chats/contacts'),
+          apiFetch('/api/providers'),
         ]);
         if (convRes.ok) {
           const d = await convRes.json();
           setConversations(Array.isArray(d) ? d : []);
+        } else {
+          const result = await convRes.json().catch(() => ({}));
+          throw new Error(result.error || 'Could not load conversations');
         }
-        if (contactRes.ok) {
-          const d = await contactRes.json();
+        if (providersRes.ok) {
+          const d = await providersRes.json();
           setContacts(Array.isArray(d) ? d : []);
+        } else {
+          const result = await providersRes.json().catch(() => ({}));
+          throw new Error(result.error || 'Could not load doctors');
         }
-      } catch { }
+      } catch (error: unknown) {
+        setMessageError(error instanceof Error ? error.message : 'Could not load messages');
+      }
       setLoading(false);
 
       // Deep link: ?contact=<providerId> opens a conversation with that doctor
       if (target) {
         try {
-          const res = await fetch(`/api/chats/conversations/create`, {
+          const res = await apiFetch('/api/chats/conversations/create', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ user_id: session.user.id, provider_id: target }),
@@ -59,8 +68,13 @@ export default function PatientMessages() {
             const conv = await res.json();
             const url = `/patient/messages/${conv.id}`;
             router.replace(url);
+          } else {
+            const result = await res.json().catch(() => ({}));
+            setMessageError(result.error || 'Could not open a chat with this doctor');
           }
-        } catch { }
+        } catch (error: unknown) {
+          setMessageError(error instanceof Error ? error.message : 'Could not open a chat with this doctor');
+        }
       }
     }
     init();
@@ -75,17 +89,23 @@ export default function PatientMessages() {
   }, [contacts, search]);
 
   async function startConversation(contact: any) {
+    setMessageError('');
     try {
       const res = await apiFetch('/api/chats/conversations/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: user.id, contact_id: contact.id }),
+        body: JSON.stringify({ user_id: user.id, provider_id: contact.id }),
       });
       if (res.ok) {
         const conv = await res.json();
         router.push(`/patient/messages/${conv.id}`);
+      } else {
+        const result = await res.json().catch(() => ({}));
+        setMessageError(result.error || 'Could not start a conversation');
       }
-    } catch { }
+    } catch (error: unknown) {
+      setMessageError(error instanceof Error ? error.message : 'Could not start a conversation');
+    }
   }
 
   if (loading) return <div className="h-96 flex items-center justify-center text-gray-500">Loading…</div>;
@@ -100,6 +120,12 @@ export default function PatientMessages() {
         >
           {showPicker ? 'Close' : 'New message'}
         </button>
+      </div>
+
+      {messageError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{messageError}</div>}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+        <p>To let a doctor read and reply to your messages, grant them consent in Care Team.</p>
+        <Link href="/patient/consent" className="font-semibold underline">Manage consent</Link>
       </div>
 
       {showPicker && (
