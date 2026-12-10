@@ -42,7 +42,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   };
 
   return (
-    <AuthGuard allowedRoles={['admin', 'national_admin', 'system_admin']} redirectTo="/login/admin">
+    <AuthGuard allowedRoles={['admin', 'national_admin', 'system_admin', 'super_admin']} redirectTo="/login/admin">
       <div className="min-h-screen bg-gray-50 lg:flex">
         <div className="lg:hidden fixed top-0 inset-x-0 z-40 flex items-center justify-between border-b border-gray-200 bg-white px-4 py-3 print:hidden">
           <Link href="/admin" className="text-lg font-bold text-sky-700">CerviTrack Admin</Link>

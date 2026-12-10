@@ -3,6 +3,7 @@ export type PortalRole =
   | 'county_admin'
   | 'national_admin'
   | 'system_admin'
+  | 'super_admin'
   | 'clinician'
   | 'provider'
   | 'lab_technician'
@@ -37,7 +38,7 @@ export const PORTAL_CONFIG: Record<string, PortalConfig> = {
     primaryDeep: 'bg-amber-600 hover:bg-amber-700',
     from: 'from-amber-50',
     to: 'to-orange-50',
-    allowedRoles: ['admin', 'system_admin', 'national_admin'],
+    allowedRoles: ['admin', 'system_admin', 'national_admin', 'super_admin'],
     allowRegister: false,
     pageTitle: 'Login as Admin',
     pageHint: 'Sign in to the CerviTrack administrative dashboard',
@@ -120,7 +121,7 @@ export const PORTAL_CONFIG: Record<string, PortalConfig> = {
 };
 
 export function getPortalForRole(role: PortalRole | null | undefined): PortalConfig {
-  if (role === 'admin' || role === 'national_admin' || role === 'system_admin') return PORTAL_CONFIG.admin;
+  if (role === 'admin' || role === 'national_admin' || role === 'system_admin' || role === 'super_admin') return PORTAL_CONFIG.admin;
   if (role === 'county_admin') return PORTAL_CONFIG['county-admin'];
   if (role === 'clinician' || role === 'provider') return PORTAL_CONFIG.clinician;
   if (role === 'lab_technician') return PORTAL_CONFIG.lab;

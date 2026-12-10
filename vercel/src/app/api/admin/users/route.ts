@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const admin = await requireRole(request, ['admin', 'national_admin', 'system_admin']);
+    const admin = await requireRole(request, ['admin', 'national_admin', 'system_admin', 'super_admin']);
     if (!admin) return forbidden();
 
     const body = await request.json();

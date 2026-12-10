@@ -8,7 +8,7 @@ export async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Pr
   if (session?.access_token) headers.set('Authorization', `Bearer ${session.access_token}`);
   try {
     const res = await fetch(input, { ...init, headers });
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
       if (session) await supabase.auth.signOut().catch(() => {});
     }
     return res;

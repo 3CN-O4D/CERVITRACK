@@ -24,18 +24,12 @@ export default function AuthGuard({ children, allowedRoles, redirectTo = '/auth'
           return;
         }
 
-        // Check auth metadata first (fast)
-        let role = session.user.user_metadata?.role || session.user.app_metadata?.role || '';
-
-        // If no role in metadata, look up from public.users table
-        if (!role) {
-          const { data: profile } = await supabase
-            .from('users')
-            .select('role')
-            .eq('id', session.user.id)
-            .maybeSingle();
-          role = profile?.role || '';
-        }
+        const { data: profile } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', session.user.id)
+          .maybeSingle();
+        const role = profile?.role || session.user.user_metadata?.role || session.user.app_metadata?.role || '';
 
         if (allowedRoles.includes(role)) {
           setAllowed(true);
