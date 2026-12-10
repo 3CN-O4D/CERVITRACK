@@ -40,9 +40,6 @@ ON CONFLICT (user_id) DO UPDATE
       hospital = EXCLUDED.hospital,
       last_updated = now();
 
--- Drop hardcoded contacts that are not linked to any real account
-DELETE FROM chat_contacts WHERE user_id IS NULL;
-
 -- Keep contacts in sync automatically for future staff accounts
 CREATE OR REPLACE FUNCTION sync_chat_contact_for_user()
 RETURNS trigger AS $$
