@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const APPOINTMENT_ID_RE = /^\d+$/;
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -10,7 +10,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (!user) return forbidden();
 
     const { id } = await params;
-    if (!id || !UUID_RE.test(String(id))) {
+    if (!APPOINTMENT_ID_RE.test(id)) {
       return NextResponse.json({ error: 'Invalid appointment' }, { status: 400 });
     }
 
@@ -37,7 +37,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       const { data: providerRow } = await supabaseAdmin
         .from('providers')
         .select('id, email')
-        .eq('email', user.email)
+        .ilike('email', user.email)
         .maybeSingle();
       const { data: staffUser } = await supabaseAdmin
         .from('users')

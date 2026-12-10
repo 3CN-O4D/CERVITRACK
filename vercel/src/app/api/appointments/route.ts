@@ -143,7 +143,7 @@ export async function GET(request: NextRequest) {
     if (user.role !== 'patient' && !claimed) {
       const { data: providers, error: providerError } = await supabaseAdmin
         .from('providers')
-        .select('id')
+        .select('id, name')
         .ilike('email', user.email);
       if (providerError) throw providerError;
       const providerIds = (providers || []).map((provider) => provider.id);
@@ -160,8 +160,41 @@ export async function GET(request: NextRequest) {
         .select('*, users:user_id(name, patient_id)')
         .or(conditions.join(','))
         .order('date', { ascending: false });
-      if (error) throw error;
-      return NextResponse.json((data || []).map((appointment) => ({
+      let assignedAppointments = data || [];
+      if (error) {
+        console.warn('Appointment query with grants failed; retrying with direct assignments', error.message);
+        const directConditions = [
+          `clinician_id.eq.${user.userId}`,
+          ...providerIds.map((id) => `provider_id.eq.${id}`),
+        ];
+        const { data: directData, error: directError } = await supabaseAdmin
+          .from('appointments')
+          .select('*, users:user_id(name, patient_id)')
+          .or(directConditions.join(','))
+          .order('date', { ascending: false });
+        if (directError) throw directError;
+        assignedAppointments = directData || [];
+      }
+
+      const providerNames = new Set((providers || []).map((provider) => `Appointment with ${provider.name}`.trim().toLowerCase()));
+      if (providerNames.size) {
+        const { data: legacyAppointments, error: legacyError } = await supabaseAdmin
+          .from('appointments')
+          .select('*, users:user_id(name, patient_id)')
+          .is('clinician_id', null)
+          .is('provider_id', null)
+          .eq('status', 'pending');
+        if (legacyError) throw legacyError;
+        assignedAppointments = [
+          ...assignedAppointments,
+          ...(legacyAppointments || []).filter((appointment) => providerNames.has((appointment.title || '').trim().toLowerCase())),
+        ];
+      }
+
+      const uniqueAppointments = Array.from(
+        new Map(assignedAppointments.map((appointment) => [appointment.id, appointment])).values()
+      );
+      return NextResponse.json(uniqueAppointments.map((appointment) => ({
         ...appointment,
         patient_name: appointment.users?.name || '',
         patient_id: appointment.users?.patient_id || '',

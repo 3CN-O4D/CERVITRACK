@@ -31,19 +31,19 @@ export default function PortalLoginForm({ portal }: { portal: PortalConfig }) {
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('users')
         .select('role')
         .eq('id', session.user.id)
         .maybeSingle();
-      const role = (profile?.role || (session.user.user_metadata as any)?.role || '') as PortalRole;
-      if (portal.allowedRoles.includes(role)) {
-        router.push(portal.path);
-      } else {
-        await supabase.auth.signOut();
+      const role = (profile?.role || (session.user.user_metadata as any)?.role || session.user.app_metadata?.role || '') as PortalRole;
+      if (!role) {
+        if (profileError) setError('Could not verify your account role. Your session is still saved; try again.');
+        return;
       }
+      router.replace(getPortalForRole(role).path);
     })();
-  }, []);
+  }, [router]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -86,13 +86,16 @@ export default function PortalLoginForm({ portal }: { portal: PortalConfig }) {
         }
         // Verify role matches the portal
         const { data: { user: u } } = await supabase.auth.getUser();
-        const { data: profile } = await supabase
+        const { data: profile, error: profileError } = await supabase
           .from('users').select('role').eq('id', u?.id || '').maybeSingle();
-        const role = (profile?.role || '') as PortalRole;
-        if (!portal.allowedRoles.includes(role)) {
-          await supabase.auth.signOut();
-          setError(`This account can only be created for its declared role (${role}). It cannot be reused on this portal.`);
+        const role = (profile?.role || u?.user_metadata?.role || u?.app_metadata?.role || '') as PortalRole;
+        if (!role) {
+          setError(profileError?.message || 'Account role could not be verified.');
           setLoading(false);
+          return;
+        }
+        if (!portal.allowedRoles.includes(role)) {
+          router.replace(getPortalForRole(role).path);
           return;
         }
         setSuccess('Account created. Signing you in…');
@@ -114,14 +117,16 @@ export default function PortalLoginForm({ portal }: { portal: PortalConfig }) {
         setLoading(false);
         return;
       }
-      const { data: profile } = await supabase
+      const { data: profile, error: profileError } = await supabase
         .from('users').select('role').eq('id', data.user.id).maybeSingle();
-      const role = (profile?.role || (data.user.user_metadata as any)?.role || '') as PortalRole;
+      const role = (profile?.role || (data.user.user_metadata as any)?.role || data.user.app_metadata?.role || '') as PortalRole;
       if (!portal.allowedRoles.includes(role)) {
-        await supabase.auth.signOut();
-        const target = getPortalForRole(role);
+        if (role) {
+          router.replace(getPortalForRole(role).path);
+          return;
+        }
         setError(
-          `${portal.forbiddenMessage} If you are a ${target.sublabel}, sign in at /login/${target.id}.`
+          profileError?.message || 'Your session is active, but we could not verify your account role. Please try again.'
         );
         setLoading(false);
         return;

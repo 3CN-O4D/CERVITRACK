@@ -246,7 +246,7 @@ export default function PatientSelfSampling() {
       // The write may have succeeded even if its response was lost. Re-scan before
       // asking the patient to retry, which would otherwise look like a duplicate.
       if (await recoverRegisteredKit()) return;
-      setError(responseMessage || (res.status === 0
+      setError(responseMessage || (res.status >= 500
         ? 'Could not reach the server. Check your connection and try again.'
         : 'Failed to register kit. Please try again.'));
     } catch (registrationError) {

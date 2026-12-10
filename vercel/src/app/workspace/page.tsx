@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase-browser';
 import PatientSearch from '@/components/PatientSearch';
-import AuthGuard from '@/components/AuthGuard';
 
 interface Patient {
   id: string;
@@ -105,6 +104,7 @@ export default function WorkspaceDashboard() {
 
   async function fetchData() {
     setLoading(true);
+    setError('');
     try {
       const providerRes = await apiFetch('/api/providers/me');
       let linkedProviderId = '';
@@ -132,9 +132,12 @@ export default function WorkspaceDashboard() {
       if (appointmentsRes.ok) {
         const d = await appointmentsRes.json();
         setAppointments(Array.isArray(d) ? d : d.appointments || d.data || []);
+      } else {
+        const result = await appointmentsRes.json().catch(() => ({}));
+        throw new Error(result.error || `Could not load appointments (${appointmentsRes.status})`);
       }
-    } catch {
-      setError('Failed to load data');
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Failed to load data');
     } finally {
       setLoading(false);
     }
@@ -262,7 +265,6 @@ export default function WorkspaceDashboard() {
   ];
 
   return (
-    <AuthGuard allowedRoles={['clinician', 'provider']} redirectTo="/login/clinician">
     <div className="min-h-screen bg-slate-50 lg:flex">
       {menuOpen && <button aria-label="Close navigation" onClick={() => setMenuOpen(false)} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-emerald-950 text-white transition-transform duration-200 lg:static lg:translate-x-0 ${menuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
@@ -620,6 +622,5 @@ export default function WorkspaceDashboard() {
       )}
     </div>
     </div>
-    </AuthGuard>
   );
 }
