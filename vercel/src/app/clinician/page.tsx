@@ -51,6 +51,36 @@ interface Conversation {
   patient_name?: string;
 }
 
+interface PatientRecord {
+  name: string;
+  patient_id: string;
+  phone: string | null;
+  county: string | null;
+  dob: string | null;
+  screenings: Array<{
+    id: string;
+    verdict: string | null;
+    risk_tier: string | null;
+    hpv_result: string | null;
+    created_at: string;
+  }>;
+  vaccines: Array<{
+    id: string;
+    name: string;
+    date: string | null;
+    status: string;
+  }>;
+  appointments: Array<{
+    id: string;
+    title: string;
+    date: string;
+    time: string;
+    status: string;
+  }>;
+  test_results: unknown[];
+  lab_results: unknown[];
+}
+
 export default function ClinicianPortal() {
   const router = useRouter();
   const [tab, setTab] = useState<'chat' | 'patients' | 'appointments' | 'schedule'>('chat');
@@ -71,6 +101,10 @@ export default function ClinicianPortal() {
   const [error, setError] = useState('');
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotifs, setShowNotifs] = useState(false);
+  const [recordsOpen, setRecordsOpen] = useState(false);
+  const [recordsLoading, setRecordsLoading] = useState(false);
+  const [recordsError, setRecordsError] = useState('');
+  const [patientRecord, setPatientRecord] = useState<PatientRecord | null>(null);
 
   const [userId, setUserId] = useState('');
   const [providerId, setProviderId] = useState('');
@@ -122,10 +156,36 @@ export default function ClinicianPortal() {
 
   async function fetchMessages(convo: Conversation) {
     setActiveConvo(convo);
+    setRecordsOpen(false);
+    setPatientRecord(null);
+    setRecordsError('');
     try {
       const res = await apiFetch(`/api/chats/messages?conversation_id=${convo.id}`);
       if (res.ok) setMessages(await res.json());
     } catch {}
+  }
+
+  async function togglePatientRecords() {
+    if (recordsOpen) {
+      setRecordsOpen(false);
+      return;
+    }
+    if (!activeConvo?.patient_id) return;
+    setRecordsOpen(true);
+    if (patientRecord) return;
+
+    setRecordsLoading(true);
+    setRecordsError('');
+    try {
+      const response = await apiFetch(`/api/providers/patient/${encodeURIComponent(activeConvo.patient_id)}`);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Could not load patient records');
+      setPatientRecord(result as PatientRecord);
+    } catch (recordError: unknown) {
+      setRecordsError(recordError instanceof Error ? recordError.message : 'Could not load patient records');
+    } finally {
+      setRecordsLoading(false);
+    }
   }
 
   async function sendMessage() {
@@ -320,7 +380,7 @@ export default function ClinicianPortal() {
               </div>
             </div>
 
-            <div className="flex-1 bg-white rounded-xl border border-gray-200 flex flex-col">
+            <div className="min-w-0 flex-1 bg-white rounded-xl border border-gray-200 flex flex-col">
               {activeConvo ? (
                 <>
                   <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
@@ -334,10 +394,11 @@ export default function ClinicianPortal() {
                       )}
                     </div>
                     {activeConvo.patient_id && (
-                      <Link href={`/clinician/patient/${activeConvo.patient_id}`}
+                      <button type="button" onClick={togglePatientRecords}
+                        aria-expanded={recordsOpen}
                         className="bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg text-xs font-medium">
-                        Patient Records
-                      </Link>
+                        {recordsOpen ? 'Hide Records' : 'View Records'}
+                      </button>
                     )}
                   </div>
                   <div className="flex-1 overflow-y-auto p-6 space-y-3">
@@ -369,6 +430,69 @@ export default function ClinicianPortal() {
                 </div>
               )}
             </div>
+
+            <aside
+              aria-label="Patient records"
+              aria-hidden={!recordsOpen}
+              className={`shrink-0 overflow-hidden transition-[width,opacity] duration-300 ${
+                recordsOpen ? 'w-[24rem] max-w-[40vw] opacity-100' : 'w-0 opacity-0'
+              }`}
+            >
+              <div className="h-full w-[24rem] max-w-[40vw] overflow-y-auto rounded-xl border border-gray-200 bg-white">
+                <div className="sticky top-0 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3">
+                  <h3 className="font-semibold text-gray-900">Patient Records</h3>
+                  <button type="button" onClick={() => setRecordsOpen(false)} aria-label="Close patient records"
+                    className="rounded-lg px-2 py-1 text-gray-500 hover:bg-gray-100">×</button>
+                </div>
+                <div className="space-y-5 p-4">
+                  {recordsLoading && <p className="text-sm text-gray-500">Loading patient records…</p>}
+                  {recordsError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{recordsError}</p>}
+                  {patientRecord && (
+                    <>
+                      <section>
+                        <h4 className="font-semibold text-gray-900">{patientRecord.name || activeConvo?.patient_name || 'Patient'}</h4>
+                        <p className="mt-1 text-xs text-gray-500">ID: {patientRecord.patient_id || '—'}</p>
+                        <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                          <div><dt className="text-gray-500">Date of birth</dt><dd className="mt-0.5 font-medium text-gray-800">{patientRecord.dob || '—'}</dd></div>
+                          <div><dt className="text-gray-500">County</dt><dd className="mt-0.5 font-medium text-gray-800">{patientRecord.county || '—'}</dd></div>
+                          <div className="col-span-2"><dt className="text-gray-500">Phone</dt><dd className="mt-0.5 font-medium text-gray-800">{patientRecord.phone || '—'}</dd></div>
+                        </dl>
+                      </section>
+                      <section>
+                        <h4 className="mb-2 text-sm font-semibold text-gray-900">Screenings ({patientRecord.screenings?.length || 0})</h4>
+                        {patientRecord.screenings?.length ? patientRecord.screenings.map((screening) => (
+                          <div key={screening.id} className="border-t border-gray-100 py-2 text-xs">
+                            <p className="font-medium text-gray-800">{screening.verdict || 'Screening'} · {screening.risk_tier || 'Risk not recorded'}</p>
+                            <p className="mt-1 text-gray-500">HPV: {screening.hpv_result || '—'} · {screening.created_at ? new Date(screening.created_at).toLocaleDateString() : 'Date unknown'}</p>
+                          </div>
+                        )) : <p className="text-xs text-gray-500">No screening records</p>}
+                      </section>
+                      <section>
+                        <h4 className="mb-2 text-sm font-semibold text-gray-900">Vaccines ({patientRecord.vaccines?.length || 0})</h4>
+                        {patientRecord.vaccines?.length ? patientRecord.vaccines.map((vaccine) => (
+                          <div key={vaccine.id} className="flex justify-between gap-3 border-t border-gray-100 py-2 text-xs">
+                            <span className="text-gray-800">{vaccine.name || 'Vaccine'} · {vaccine.date || 'Date unknown'}</span>
+                            <span className="shrink-0 font-medium text-gray-600">{vaccine.status || '—'}</span>
+                          </div>
+                        )) : <p className="text-xs text-gray-500">No vaccine records</p>}
+                      </section>
+                      <section>
+                        <h4 className="mb-2 text-sm font-semibold text-gray-900">Appointments ({patientRecord.appointments?.length || 0})</h4>
+                        {patientRecord.appointments?.length ? patientRecord.appointments.map((appointment) => (
+                          <div key={appointment.id} className="border-t border-gray-100 py-2 text-xs">
+                            <p className="font-medium text-gray-800">{appointment.title || 'Appointment'}</p>
+                            <p className="mt-1 text-gray-500">{appointment.date || 'Date unknown'} {appointment.time || ''} · {appointment.status || '—'}</p>
+                          </div>
+                        )) : <p className="text-xs text-gray-500">No appointment records</p>}
+                      </section>
+                      <p className="border-t border-gray-100 pt-3 text-xs text-gray-500">
+                        Tests: {patientRecord.test_results?.length || 0} · Lab results: {patientRecord.lab_results?.length || 0}
+                      </p>
+                    </>
+                  )}
+                </div>
+              </div>
+            </aside>
           </div>
         )}
 

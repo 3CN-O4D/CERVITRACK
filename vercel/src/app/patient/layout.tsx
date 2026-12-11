@@ -84,7 +84,6 @@ export default function PatientLayout({
     { label: 'Telehealth', href: '/patient/telehealth', icon: '🖥️', disabled: userRole !== 'patient' },
     { label: 'Reminders', href: '/patient/reminders', icon: '⏰', disabled: userRole !== 'patient' },
     { label: 'Clinicians', href: '/patient/clinicians', icon: '👩‍⚕️', disabled: userRole !== 'patient' },
-    { label: 'AI Assistant', href: '/patient/assistant', icon: '✨', disabled: userRole !== 'patient' },
     { label: 'Feedback', href: '/patient/feedback', icon: '✉️', disabled: userRole !== 'patient' },
   ];
 

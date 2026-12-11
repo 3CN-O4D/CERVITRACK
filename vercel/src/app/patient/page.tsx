@@ -26,7 +26,7 @@ interface QuickAction {
 
 const QUICK_ACTIONS: QuickAction[] = [
   { label: 'Appointments', href: '/patient/appointments', icon: '📅', color: '#6C5CE7', sub: 'View schedule' },
-  { label: 'Talk to Doctor', href: '/patient/telehealth', icon: '💬', color: '#00C853', sub: 'Online now' },
+  { label: 'AI Telehealth', href: '/patient/telehealth', icon: '💬', color: '#00C853', sub: 'Ask about your health' },
   { label: 'Lab Results', href: '/patient/results', icon: '🧪', color: '#FFB800', sub: 'View results' },
   { label: 'Kit Tracker', href: '/patient/kits', icon: '📦', color: '#0891B2', sub: 'Scan & track' },
   { label: 'Vaccines', href: '/patient/vaccines', icon: '💉', color: '#FF4D4D', sub: 'Track doses' },
@@ -34,7 +34,6 @@ const QUICK_ACTIONS: QuickAction[] = [
   { label: 'Self-Sampling', href: '/patient/self-sampling', icon: '🧬', color: '#8B5CF6', sub: 'Step-by-step' },
   { label: 'Self-Assessment', href: '/patient/screening', icon: '📋', color: '#EC4899', sub: 'Risk check' },
   { label: 'Health Library', href: '/patient/library', icon: '📖', color: '#06B6D4', sub: 'Learn more' },
-  { label: 'AI Assistant', href: '/patient/assistant', icon: '🤖', color: '#8B5CF6', sub: 'Ask anything' },
   { label: 'My Results', href: '/patient/results', icon: '🩺', color: '#F97316', sub: 'All results' },
   { label: 'Find Clinician', href: '/patient/clinicians', icon: '🔎', color: '#10B981', sub: 'Search doctors' },
 ];

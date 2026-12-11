@@ -8,19 +8,32 @@ export async function GET(req: NextRequest) {
     if (!user) return forbidden();
     const { searchParams } = new URL(req.url);
     const claimed = searchParams.get('profile_id');
-    const profileId = resolveUserScope(user, claimed);
-    if (!profileId) return forbidden();
+    let profileIds: string[];
 
-    let q = supabaseAdmin
-      .from('screenings')
-      .select('*, users:profile_id(name, email)')
-      .order('created_at', { ascending: false });
+    if (['clinician', 'provider', 'doctor', 'nurse'].includes(user.role)) {
+      const { data: grants, error: grantsError } = await supabaseAdmin
+        .from('consent_grants')
+        .select('patient_id')
+        .eq('staff_id', user.userId)
+        .eq('status', 'granted');
+      if (grantsError) throw grantsError;
 
-    if (profileId) {
-      q = q.eq('profile_id', profileId);
+      const grantedPatientIds = [...new Set((grants || []).map((grant) => grant.patient_id))];
+      if (claimed && !grantedPatientIds.includes(claimed)) return forbidden();
+      profileIds = claimed ? [claimed] : grantedPatientIds;
+      if (profileIds.length === 0) return NextResponse.json({ screenings: [] });
+    } else {
+      const profileId = resolveUserScope(user, claimed);
+      if (!profileId) return forbidden();
+      profileIds = [profileId];
     }
 
-    const { data, error } = await q;
+    const { data, error } = await supabaseAdmin
+      .from('screenings')
+      .select('*, users:profile_id(name, email)')
+      .in('profile_id', profileIds)
+      .order('created_at', { ascending: false });
+
     if (error) throw error;
 
     const screenings = (data || []).map((s: any) => ({
