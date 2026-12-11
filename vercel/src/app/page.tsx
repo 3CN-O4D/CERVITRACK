@@ -110,7 +110,7 @@ export default function HomePage() {
       {/* ── Endorsement Banner ── */}
       <div className="bg-sky-900 text-sky-200 text-xs text-center py-2 px-4">
         <span className="font-semibold text-white">Supported by the Ministry of Health, Kenya</span>
-        {' '}&middot; In partnership with <a href="https://solacecancer.org" target="_blank" rel="noopener noreferrer" className="underline text-emerald-300">Solace Cancer Foundation</a>
+        {' '}&middot; In partnership with <a href="https://solacecf.org" target="_blank" rel="noopener noreferrer" className="underline text-emerald-300">Solace Cancer Foundation</a>
         {' '}&middot; Aligned with Kenya Health Policy 2014-2030 &middot; WHO Cervical Cancer Elimination Strategy
       </div>
 
@@ -455,7 +455,7 @@ export default function HomePage() {
             </div>
           </div>
           <div className="border-t border-gray-200 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
-            <span className="text-gray-400 text-xs">&copy; {new Date().getFullYear()} CerviTrack. All rights reserved. A product of 3C Network for Oncology & Digital Health (3CN-O4D). In partnership with <a href="https://solacecancer.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-sky-600">Solace Cancer Foundation</a>.</span>
+            <span className="text-gray-400 text-xs">&copy; {new Date().getFullYear()} CerviTrack. All rights reserved. A product of 3C Network for Oncology & Digital Health (3CN-O4D). In partnership with <a href="https://solacecf.org" target="_blank" rel="noopener noreferrer" className="underline hover:text-sky-600">Solace Cancer Foundation</a>.</span>
             <div className="flex items-center gap-2 text-xs text-gray-400">
               <span className="w-2 h-2 bg-emerald-500 rounded-full"></span>
               System Status: Operational
