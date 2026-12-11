@@ -116,6 +116,8 @@ function localDateInputValue() {
 export default function WorkspaceDashboard() {
   const router = useRouter();
   const [patients, setPatients] = useState<Patient[]>([]);
+  const [screeningPatients, setScreeningPatients] = useState<Patient[]>([]);
+  const [screeningPatientError, setScreeningPatientError] = useState('');
   const [screenings, setScreenings] = useState<Screening[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -210,14 +212,31 @@ export default function WorkspaceDashboard() {
         if (provider?.specialty) setDoctorSpecialty(provider.specialty);
       }
       setProviderId(linkedProviderId);
-      const [patientsRes, screeningsRes, appointmentsRes] = await Promise.all([
+      const [patientsRes, screeningsRes, appointmentsRes, consentRes] = await Promise.all([
         apiFetch('/api/patients'),
         apiFetch('/api/screenings'),
         apiFetch(`/api/appointments?provider_id=${encodeURIComponent(linkedProviderId)}`),
+        apiFetch('/api/consent/grants'),
       ]);
+      let patientRows: Patient[] = [];
       if (patientsRes.ok) {
         const d = await patientsRes.json();
-        setPatients(d.patients || d.data || []);
+        patientRows = d.patients || d.data || [];
+        setPatients(patientRows);
+      } else {
+        setPatients([]);
+      }
+      if (consentRes.ok) {
+        const d = await consentRes.json();
+        const grantedPatientIds = new Set<string>(
+          (d.grants || []).map((grant: { patient_id: string }) => grant.patient_id)
+        );
+        setScreeningPatients(patientRows.filter((patient) => grantedPatientIds.has(patient.id)));
+        setScreeningPatientError('');
+      } else {
+        const result = await consentRes.json().catch(() => ({}));
+        setScreeningPatients([]);
+        setScreeningPatientError(result.error || `Could not load patient consent (${consentRes.status})`);
       }
       if (screeningsRes.ok) {
         const d = await screeningsRes.json();
@@ -509,10 +528,10 @@ export default function WorkspaceDashboard() {
         setScreeningPatient('');
         setScreeningResult('');
         setScreeningNotes('');
-        fetchData();
+        await fetchData();
       } else {
-        const err = await res.json();
-        setFormError(err.message || 'Failed to record screening');
+        const err = await res.json().catch(() => ({}));
+        setFormError(err.error || err.message || 'Failed to record screening');
       }
     } catch {
       setFormError('Network error');
@@ -829,7 +848,12 @@ export default function WorkspaceDashboard() {
               <form onSubmit={handleNewScreening} className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Patient</label>
-                  <PatientSearch patients={patients} value={screeningPatient} onChange={setScreeningPatient} />
+                  <PatientSearch patients={screeningPatients} value={screeningPatient} onChange={setScreeningPatient} />
+                  {screeningPatientError ? (
+                    <p role="alert" className="mt-2 text-sm text-red-600">{screeningPatientError}</p>
+                  ) : screeningPatients.length === 0 ? (
+                    <p className="mt-2 text-sm text-gray-500">Patients will appear here after granting you access in Care Team.</p>
+                  ) : null}
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
-import { getRequestUser, resolveUserScope, forbidden } from '@/lib/api-auth';
+import { getRequestUser, hasConsentGrant, resolveUserScope, forbidden } from '@/lib/api-auth';
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,12 +15,14 @@ export async function POST(request: NextRequest) {
 
     const scopedId = resolveUserScope(user, profile_id);
     if (!scopedId) return forbidden();
+    if (user.role !== 'patient' && !(await hasConsentGrant(scopedId, user.userId))) {
+      return NextResponse.json({ error: 'Patient consent is required before recording a screening.' }, { status: 403 });
+    }
 
     const { data: screening, error } = await supabaseAdmin
       .from('screenings')
       .insert({
         profile_id: scopedId,
-        user_id: user.userId,
         verdict,
         risk_tier,
         age,
