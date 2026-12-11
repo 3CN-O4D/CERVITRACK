@@ -1082,7 +1082,7 @@ export async function updateKitRequest(id: number, updates: { status?: string; a
 
 // ─── Sample Kit Tracking ─────────────────────────────────────
 
-const KIT_API = 'https://cervitrack.vercel.app/api/sample-kits';
+const KIT_API = 'https://solacecf.org/api/sample-kits';
 
 export async function scanKit(barcode: string): Promise<Kit | null> {
   try {

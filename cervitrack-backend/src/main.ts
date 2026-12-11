@@ -12,13 +12,13 @@ async function bootstrap() {
   app.use(helmet());
 
   const allowedOrigins = [
-    'https://cervitrack.vercel.app',
+    'https://solacecf.org',
     'http://localhost:3000',
     'http://localhost:5173',
     'capacitor://localhost',
     'ionic://localhost',
     'http://localhost',
-    'https://cervitrack.vercel.app',
+    'https://solacecf.org',
   ];
 
   const envOrigins = process.env.CORS_ORIGINS?.split(',').map((o) => o.trim());

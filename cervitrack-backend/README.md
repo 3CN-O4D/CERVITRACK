@@ -143,7 +143,7 @@ All 5 deployment streams are whitelisted:
 
 | Origin | Purpose |
 |--------|---------|
-| `https://cervitrack.vercel.app` | Web dashboards (admin, workspace, lab, facilities) |
+| `https://solacecf.org` | Web dashboards (admin, workspace, lab, facilities) |
 | `capacitor://localhost` | Patient Mobile APK (Android/iOS) |
 | `ionic://localhost` | Alternative mobile wrapper |
 | `http://localhost:3000` | Local development |
