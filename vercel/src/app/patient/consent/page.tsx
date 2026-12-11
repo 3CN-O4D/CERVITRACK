@@ -97,7 +97,9 @@ export default function PatientConsent() {
     county_admin: 'County Admin',
     national_admin: 'National Admin',
     system_admin: 'System Admin',
+    super_admin: 'Super Admin',
     admin: 'Admin',
+    staff: 'Staff',
   };
 
   return (

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase-browser';
 import { apiFetch } from '@/lib/api-fetch';
+import PatientConversation from './PatientConversation';
 
 const avatarColors = ['#6C5CE7', '#00C853', '#FF4D4D', '#FFB800', '#8B5CF6', '#06B6D4', '#F97316', '#EC4899'];
 
@@ -17,7 +18,8 @@ export default function PatientMessages() {
   const [user, setUser] = useState({ id: '' });
   const [conversations, setConversations] = useState<any[]>([]);
   const [contacts, setContacts] = useState<any[]>([]);
-  const [showPicker, setShowPicker] = useState(false);
+  const [selectedConversationId, setSelectedConversationId] = useState('');
+  const [showPicker, setShowPicker] = useState(true);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [messageError, setMessageError] = useState('');
@@ -66,8 +68,9 @@ export default function PatientMessages() {
           });
           if (res.ok) {
             const conv = await res.json();
-            const url = `/patient/messages/${conv.id}`;
-            router.replace(url);
+            setConversations((current) => [conv, ...current.filter((item) => String(item.id) !== String(conv.id))]);
+            setSelectedConversationId(String(conv.id));
+            router.replace('/patient/messages');
           } else {
             const result = await res.json().catch(() => ({}));
             setMessageError(result.error || 'Could not open a chat with this doctor');
@@ -98,7 +101,8 @@ export default function PatientMessages() {
       });
       if (res.ok) {
         const conv = await res.json();
-        router.push(`/patient/messages/${conv.id}`);
+        setConversations((current) => [conv, ...current.filter((item) => String(item.id) !== String(conv.id))]);
+        setSelectedConversationId(String(conv.id));
       } else {
         const result = await res.json().catch(() => ({}));
         setMessageError(result.error || 'Could not start a conversation');
@@ -123,90 +127,106 @@ export default function PatientMessages() {
       </div>
 
       {messageError && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{messageError}</div>}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-        <p>To let a doctor read and reply to your messages, grant them consent in Care Team.</p>
-        <Link href="/patient/consent" className="font-semibold underline">Manage consent</Link>
-      </div>
-
-      {showPicker && (
-        <div className="rounded-lg border bg-white p-3 shadow-sm space-y-3">
-          <div className="relative">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search doctors by name, specialty or hospital…"
-              className="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm outline-none focus:border-primary focus:bg-white"
-            />
-          </div>
-          {contacts.length === 0 ? (
-            <div className="py-6 text-center">
-              <p className="text-3xl">🩺</p>
-              <p className="mt-2 text-sm font-medium text-gray-700">No healthcare providers available yet</p>
-              <p className="mt-1 text-xs text-gray-500">
-                Once doctors are registered on CerviTrack you can start a private chat with them here.
-              </p>
+      <div className="grid min-h-[65vh] gap-4 lg:grid-cols-[minmax(18rem,0.85fr)_minmax(0,1.5fr)]">
+        <aside className="space-y-4">
+          <section className="rounded-lg border bg-white p-3 shadow-sm">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-semibold text-gray-900">Doctors</h2>
+              <button
+                type="button"
+                onClick={() => { setShowPicker((value) => !value); setSearch(''); }}
+                aria-expanded={showPicker}
+                className="text-sm font-semibold text-primary"
+              >
+                {showPicker ? 'Hide' : 'Find a doctor'}
+              </button>
             </div>
-          ) : filteredContacts.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-6">No doctors match &quot;{search}&quot;.</p>
-          ) : (
-            <ul className="space-y-1 max-h-72 overflow-y-auto">
-              {filteredContacts.map((c, i) => (
-                <li key={c.id}>
-                  <button
-                    onClick={() => startConversation(c)}
-                    className="w-full flex items-center gap-3 rounded px-3 py-2 hover:bg-gray-50 transition-colors text-left"
-                  >
-                    <span
-                      className="w-9 h-9 rounded-lg flex items-center justify-center text-white text-xs font-bold shrink-0"
-                      style={{ backgroundColor: avatarColors[i % avatarColors.length] }}
-                    >
-                      {initials(c.name)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-sm truncate">{c.name}</span>
-                      <span className="block text-xs text-gray-500 truncate">
-                        {[c.specialty, c.hospital].filter(Boolean).join(' · ') || c.role || 'Healthcare provider'}
-                      </span>
-                    </span>
-                    <span className="text-xs text-primary font-semibold shrink-0">Message</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {conversations.length === 0 ? (
-        <div className="rounded-lg border border-dashed bg-white p-8 text-center">
-          <p className="text-3xl">💬</p>
-          <p className="mt-2 text-sm text-gray-500">No conversations yet.</p>
-          <button
-            onClick={() => setShowPicker(true)}
-            className="mt-3 text-sm text-primary font-semibold hover:underline"
-          >
-            Start a chat with a doctor
-          </button>
-        </div>
-      ) : (
-        <ul className="space-y-3 max-h-80 overflow-y-auto">
-          {conversations.map((c) => (
-            <li key={c.id} className="flex items-center gap-3 rounded-lg border p-3 bg-white shadow-sm cursor-pointer hover:bg-gray-50 transition-colors" onClick={() => router.push(`/patient/messages/${c.id}`)} >
-              <span className="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-sm shrink-0">💬</span>
-              <div className="flex-1 min-w-0">
-                <p className="font-medium truncate">{c.contact_name || 'Contact'}</p>
-                <p className="text-xs text-gray-500 truncate">{c.last_message || 'No messages yet'}</p>
+            {showPicker && (
+              <div className="space-y-3">
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search doctors by name, specialty or hospital…"
+                  className="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm outline-none focus:border-primary focus:bg-white"
+                />
+                {contacts.length === 0 ? (
+                  <p className="py-5 text-center text-sm text-gray-500">No healthcare providers available yet.</p>
+                ) : filteredContacts.length === 0 ? (
+                  <p className="py-5 text-center text-sm text-gray-500">No doctors match &quot;{search}&quot;.</p>
+                ) : (
+                  <ul className="max-h-72 space-y-1 overflow-y-auto">
+                    {filteredContacts.map((contact, index) => (
+                      <li key={contact.id}>
+                        <button
+                          type="button"
+                          onClick={() => startConversation(contact)}
+                          className="flex w-full items-center gap-3 rounded px-3 py-2 text-left transition-colors hover:bg-gray-50"
+                        >
+                          <span
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold text-white"
+                            style={{ backgroundColor: avatarColors[index % avatarColors.length] }}
+                          >
+                            {initials(contact.name)}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{contact.name}</span>
+                            <span className="block truncate text-xs text-gray-500">
+                              {[contact.specialty, contact.hospital].filter(Boolean).join(' · ') || contact.role || 'Healthcare provider'}
+                            </span>
+                          </span>
+                          <span className="shrink-0 text-xs font-semibold text-primary">Message</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              <span className="text-xs text-primary font-semibold shrink-0">Open</span>
-            </li>
-          ))}
-        </ul>
-      )}
+            )}
+          </section>
 
-      <div className="mt-4">
-        <Link href="/patient/kits" className="rounded bg-primary px-4 py-2 text-white font-medium text-sm hover:bg-primary/90 transition-colors">
-          Back to Kit Tracker
-        </Link>
+          <section className="rounded-lg border bg-white p-3 shadow-sm">
+            <h2 className="mb-3 font-semibold text-gray-900">Your conversations</h2>
+            {conversations.length === 0 ? (
+              <p className="py-4 text-center text-sm text-gray-500">No conversations yet.</p>
+            ) : (
+              <ul className="max-h-64 space-y-1 overflow-y-auto">
+                {conversations.map((conversation) => (
+                  <li key={conversation.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedConversationId(String(conversation.id))}
+                      aria-pressed={selectedConversationId === String(conversation.id)}
+                      className={`flex w-full items-center gap-3 rounded-lg p-3 text-left transition-colors ${
+                        selectedConversationId === String(conversation.id) ? 'bg-primary/10' : 'hover:bg-gray-50'
+                      }`}
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">💬</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium">{conversation.contact_name || 'Contact'}</span>
+                        <span className="block truncate text-xs text-gray-500">{conversation.last_message || 'No messages yet'}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          <Link href="/patient/consent" className="block rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm font-semibold text-blue-900 hover:bg-blue-100">
+            Manage who can access your chats
+          </Link>
+        </aside>
+
+        <section className="h-[calc(100vh-12rem)] min-h-[32rem] overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm">
+          {selectedConversationId ? (
+            <PatientConversation key={selectedConversationId} conversationId={selectedConversationId} embedded />
+          ) : (
+            <div className="flex h-full min-h-[32rem] flex-col items-center justify-center p-8 text-center">
+              <p className="text-3xl">💬</p>
+              <p className="mt-2 font-semibold text-gray-700">Choose a conversation or find a doctor</p>
+              <p className="mt-1 text-sm text-gray-500">Your doctor list and conversations stay available here while you chat.</p>
+            </div>
+          )}
+        </section>
       </div>
     </div>
   );

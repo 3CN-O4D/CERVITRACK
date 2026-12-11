@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { getRequestUser, forbidden } from '@/lib/api-auth';
 
-const STAFF_ROLES = ['provider', 'clinician', 'lab_technician', 'facility_admin', 'county_admin', 'national_admin', 'system_admin', 'admin'];
+const STAFF_ROLES = [
+  'provider', 'clinician', 'lab_technician', 'facility_admin', 'county_admin',
+  'national_admin', 'system_admin', 'super_admin', 'admin', 'staff',
+];
 
 export async function GET(request: NextRequest) {
   try {
