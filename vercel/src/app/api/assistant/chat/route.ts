@@ -4,7 +4,7 @@ import { forbidden, getRequestUser } from '@/lib/api-auth';
 export const maxDuration = 30;
 
 const NVIDIA_CHAT_COMPLETIONS_URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
-const DEFAULT_MODEL = 'meta/llama-3.1-8b-instruct';
+const DEFAULT_MODEL = 'thinkingmachines/inkling-2-mini';
 const MAX_MESSAGES = 12;
 const MAX_MESSAGE_LENGTH = 2000;
 
@@ -65,6 +65,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'The last message must be from the patient' }, { status: 400 });
   }
 
+  const model = process.env.NVIDIA_MODEL?.trim() || DEFAULT_MODEL;
   let nvidiaResponse: Response;
   try {
     nvidiaResponse = await fetch(NVIDIA_CHAT_COMPLETIONS_URL, {
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: process.env.NVIDIA_MODEL || DEFAULT_MODEL,
+        model,
         messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
         temperature: 0.3,
         max_tokens: 600,
@@ -93,11 +94,13 @@ export async function POST(request: NextRequest) {
 
   const result = await nvidiaResponse.json().catch(() => null);
   if (!nvidiaResponse.ok) {
-    console.error('NVIDIA assistant request failed', { status: nvidiaResponse.status });
+    console.error('NVIDIA assistant request failed', { status: nvidiaResponse.status, model });
     const error = nvidiaResponse.status === 401 || nvidiaResponse.status === 403
       ? 'NVIDIA rejected the API key. Check NVIDIA_API_KEY in Vercel and redeploy.'
       : nvidiaResponse.status === 429
         ? 'The AI service is busy. Please wait a moment and try again.'
+        : nvidiaResponse.status === 410
+          ? 'The configured NVIDIA model is no longer available. Set NVIDIA_MODEL to thinkingmachines/inkling-2-mini in Vercel, then redeploy.'
         : `The AI service returned an error (${nvidiaResponse.status}). Please try again later.`;
     return NextResponse.json({ error }, { status: 502 });
   }
