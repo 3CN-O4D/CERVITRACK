@@ -55,6 +55,7 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [tab, setTab] = useState<'overview' | 'screenings' | 'vaccines' | 'appointments'>('overview');
   const [loading, setLoading] = useState(true);
+  const [patientError, setPatientError] = useState('');
   const [notifyModal, setNotifyModal] = useState(false);
   const [notifyForm, setNotifyForm] = useState({ title: '', message: '', type: 'info' });
   const [bookModal, setBookModal] = useState(false);
@@ -79,6 +80,7 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
 
   async function fetchPatient() {
     setLoading(true);
+    setPatientError('');
     try {
       const [patRes, scrRes, vacRes, apptRes] = await Promise.all([
         apiFetch(`/api/providers/patient/${id}`),
@@ -86,7 +88,14 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
         apiFetch(`/api/vaccines?user_id=${id}`),
         apiFetch(`/api/appointments?user_id=${id}`),
       ]);
-      if (patRes.ok) setPatient(await patRes.json());
+      if (!patRes.ok) {
+        const result = await patRes.json().catch(() => ({}));
+        if (patRes.status === 403) {
+          throw new Error('The patient has not granted you access to their records. Ask them to grant consent in their Care Team settings.');
+        }
+        throw new Error(result.error || `Could not load patient records (${patRes.status})`);
+      }
+      setPatient(await patRes.json());
       if (scrRes.ok) {
         const data = await scrRes.json();
         setScreenings(data.screenings || data || []);
@@ -99,7 +108,9 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
         const data = await apptRes.json();
         setAppointments(data.appointments || data || []);
       }
-    } catch {}
+    } catch (error: unknown) {
+      setPatientError(error instanceof Error ? error.message : 'Could not load patient records');
+    }
     finally { setLoading(false); }
   }
 
@@ -139,7 +150,7 @@ export default function ClinicianPatientProfile({ params }: { params: Promise<{ 
   }
 
   if (loading) return <div className="min-h-screen bg-blue-50 flex items-center justify-center text-gray-400">Loading...</div>;
-  if (!patient) return <div className="min-h-screen bg-blue-50 flex items-center justify-center text-gray-400">Patient not found</div>;
+  if (!patient) return <div role="alert" className="min-h-screen bg-blue-50 flex items-center justify-center px-6 text-center text-gray-600">{patientError || 'Patient not found'}</div>;
 
   return (
     <div className="min-h-screen bg-blue-50">

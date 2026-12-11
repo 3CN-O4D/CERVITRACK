@@ -177,7 +177,8 @@ export default function ClinicianPortal() {
     setRecordsLoading(true);
     setRecordsError('');
     try {
-      const response = await apiFetch(`/api/providers/patient/${encodeURIComponent(activeConvo.patient_id)}`);
+      const patientId = activeConvo.user_id || activeConvo.patient_id;
+      const response = await apiFetch(`/api/providers/patient/${encodeURIComponent(patientId)}`);
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not load patient records');
       setPatientRecord(result as PatientRecord);
@@ -387,13 +388,13 @@ export default function ClinicianPortal() {
                     <div>
                       <h3 className="font-semibold text-gray-900">{activeConvo.contact_name}</h3>
                       {activeConvo.patient_name && (
-                        <button onClick={() => router.push(`/clinician/patient/${activeConvo.patient_id || activeConvo.user_id}`)}
+                        <button onClick={() => router.push(`/clinician/patient/${activeConvo.user_id || activeConvo.patient_id}`)}
                           className="text-xs text-blue-600 hover:text-blue-800">
                           View {activeConvo.patient_name}&apos;s Profile &rarr;
                         </button>
                       )}
                     </div>
-                    {activeConvo.patient_id && (
+                    {(activeConvo.user_id || activeConvo.patient_id) && (
                       <button type="button" onClick={togglePatientRecords}
                         aria-expanded={recordsOpen}
                         className="bg-blue-50 hover:bg-blue-100 text-blue-700 px-3 py-1.5 rounded-lg text-xs font-medium">

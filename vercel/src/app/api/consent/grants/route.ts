@@ -24,14 +24,14 @@ export async function GET(request: NextRequest) {
       const { data: staff, error: staffErr } = await supabaseAdmin
         .from('users')
         .select('id, name, role, county')
-        .in('role', STAFF_ROLES)
+        .neq('role', 'patient')
         .order('name');
 
       if (staffErr) throw staffErr;
 
       return NextResponse.json({
         grants: grants || [],
-        staff: staff || [],
+        staff: (staff || []).filter((member) => STAFF_ROLES.includes(member.role)),
       });
     }
 

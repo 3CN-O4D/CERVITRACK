@@ -19,9 +19,48 @@ export async function GET(req: NextRequest) {
       if (grantsError) throw grantsError;
 
       const grantedPatientIds = [...new Set((grants || []).map((grant) => grant.patient_id))];
-      if (claimed && !grantedPatientIds.includes(claimed)) return forbidden();
-      profileIds = claimed ? [claimed] : grantedPatientIds;
-      if (profileIds.length === 0) return NextResponse.json({ screenings: [] });
+      profileIds = claimed
+        ? (grantedPatientIds.includes(claimed) ? [claimed] : [])
+        : grantedPatientIds;
+
+      const createdByUserQuery = supabaseAdmin
+        .from('screenings')
+        .select('*, users:profile_id(name, email)')
+        .eq('user_id', user.userId);
+      if (claimed) createdByUserQuery.eq('profile_id', claimed);
+
+      const [createdByUserResult, grantedResult] = await Promise.all([
+        createdByUserQuery.order('created_at', { ascending: false }),
+        profileIds.length
+          ? supabaseAdmin
+              .from('screenings')
+              .select('*, users:profile_id(name, email)')
+              .in('profile_id', profileIds)
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+
+      if (createdByUserResult.error) throw createdByUserResult.error;
+      if (grantedResult.error) throw grantedResult.error;
+      if (claimed && !profileIds.length && !createdByUserResult.data?.length) return forbidden();
+
+      const screeningsById = new Map(
+        [...(grantedResult.data || []), ...(createdByUserResult.data || [])].map((screening: any) => [screening.id, screening])
+      );
+      const data = [...screeningsById.values()].sort(
+        (a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
+      return NextResponse.json({
+        screenings: data.map((s: any) => ({
+          ...s,
+          patient_name: s.users?.name || '',
+          patient_email: s.users?.email || '',
+          screening_type: s.verdict || '',
+          screening_date: s.created_at,
+          risk_level: s.risk_tier || '',
+          notes: s.symptoms || '',
+        })),
+      });
     } else {
       const profileId = resolveUserScope(user, claimed);
       if (!profileId) return forbidden();
@@ -66,6 +105,7 @@ export async function POST(req: NextRequest) {
       .from('screenings')
       .insert({
         profile_id: scopedId,
+        user_id: user.userId,
         verdict: result || 'Pending',
         risk_tier: riskLevel || 'low',
         symptoms: notes || '',

@@ -1,7 +1,7 @@
 'use client';
 
 import { apiFetch } from '@/lib/api-fetch';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase-browser';
@@ -63,6 +63,37 @@ interface ChatMessage {
   created_at: string;
 }
 
+interface PatientRecord {
+  id: string;
+  patient_id: string | null;
+  name: string | null;
+  phone: string | null;
+  county: string | null;
+  dob: string | null;
+  screenings: Array<{
+    id: string;
+    verdict: string | null;
+    risk_tier: string | null;
+    hpv_result: string | null;
+    created_at: string;
+  }>;
+  vaccines: Array<{
+    id: string;
+    name: string;
+    date: string | null;
+    status: string;
+  }>;
+  appointments: Array<{
+    id: string;
+    title: string;
+    date: string;
+    time: string;
+    status: string;
+  }>;
+  test_results: unknown[];
+  lab_results: unknown[];
+}
+
 interface AvailabilityBlock {
   id: number;
   date: string;
@@ -94,6 +125,11 @@ export default function WorkspaceDashboard() {
   const [chatError, setChatError] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
   const [chatSending, setChatSending] = useState(false);
+  const [patientRecordOpen, setPatientRecordOpen] = useState(false);
+  const [patientRecordLoading, setPatientRecordLoading] = useState(false);
+  const [patientRecordError, setPatientRecordError] = useState('');
+  const [patientRecord, setPatientRecord] = useState<PatientRecord | null>(null);
+  const patientRecordRequestId = useRef(0);
   const [providerId, setProviderId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -317,10 +353,15 @@ export default function WorkspaceDashboard() {
   }
 
   async function openConversation(conversation: ChatConversation) {
+    patientRecordRequestId.current += 1;
     setActiveConversation(conversation);
     setChatMessages([]);
     setChatLoading(true);
     setChatError('');
+    setPatientRecordOpen(false);
+    setPatientRecordLoading(false);
+    setPatientRecord(null);
+    setPatientRecordError('');
     try {
       const res = await apiFetch(`/api/chats/messages?conversation_id=${encodeURIComponent(conversation.id)}`);
       const result = await res.json().catch(() => ({}));
@@ -338,6 +379,39 @@ export default function WorkspaceDashboard() {
       setChatError(conversationError instanceof Error ? conversationError.message : 'Could not load this conversation');
     } finally {
       setChatLoading(false);
+    }
+  }
+
+  async function togglePatientRecord() {
+    if (patientRecordOpen) {
+      patientRecordRequestId.current += 1;
+      setPatientRecordOpen(false);
+      setPatientRecordLoading(false);
+      return;
+    }
+    if (!activeConversation) return;
+
+    const requestId = ++patientRecordRequestId.current;
+    setPatientRecordOpen(true);
+    setPatientRecordLoading(true);
+    setPatientRecordError('');
+    try {
+      const response = await apiFetch(`/api/providers/patient/${encodeURIComponent(activeConversation.user_id)}`);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 403) {
+          throw new Error('The patient has not granted you access to their records. Ask them to grant consent in Care Team.');
+        }
+        throw new Error(result.error || `Could not load patient records (${response.status})`);
+      }
+      if (requestId !== patientRecordRequestId.current) return;
+      setPatientRecord(result as PatientRecord);
+    } catch (recordError: unknown) {
+      if (requestId === patientRecordRequestId.current) {
+        setPatientRecordError(recordError instanceof Error ? recordError.message : 'Could not load patient records');
+      }
+    } finally {
+      if (requestId === patientRecordRequestId.current) setPatientRecordLoading(false);
     }
   }
 
@@ -812,7 +886,11 @@ export default function WorkspaceDashboard() {
             {chatError && !activeConversation && (
               <p role="alert" className="mb-4 rounded-lg border border-red-100 bg-red-50 px-4 py-2 text-sm text-red-700">{chatError}</p>
             )}
-            <div className="grid min-h-[480px] gap-4 lg:grid-cols-[320px_1fr]">
+            <div className={`grid min-h-[480px] gap-4 transition-[grid-template-columns] duration-300 ${
+              patientRecordOpen
+                ? 'lg:grid-cols-[320px_minmax(0,1fr)_360px]'
+                : 'lg:grid-cols-[320px_minmax(0,1fr)_0px]'
+            }`}>
               <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
               <div className="border-b border-gray-100 px-5 py-4">
                 <h2 className="font-semibold text-gray-900">Patient conversations</h2>
@@ -844,11 +922,14 @@ export default function WorkspaceDashboard() {
                 <>
                   <div className="border-b border-gray-100 px-5 py-4">
                     <h2 className="font-semibold text-gray-900">{activeConversation.patient_name || 'Patient conversation'}</h2>
-                    {activeConversation.patient_id && (
-                      <Link href={`/clinician/patient/${activeConversation.patient_id}`} className="mt-1 inline-block text-xs font-medium text-emerald-700 hover:underline">
-                        View patient record
-                      </Link>
-                    )}
+                    <button
+                      type="button"
+                      onClick={togglePatientRecord}
+                      aria-expanded={patientRecordOpen}
+                      className="mt-1 inline-block text-xs font-medium text-emerald-700 hover:underline"
+                    >
+                      {patientRecordOpen ? 'Hide patient record' : 'View patient record'}
+                    </button>
                   </div>
                   {chatError && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-2 text-sm text-red-700">{chatError}</p>}
                   <div className="flex-1 space-y-3 overflow-y-auto p-5">
@@ -885,6 +966,75 @@ export default function WorkspaceDashboard() {
                 </div>
               )}
               </section>
+              <aside
+                aria-label="Patient record"
+                aria-hidden={!patientRecordOpen}
+                inert={!patientRecordOpen}
+                className={`min-w-0 overflow-hidden rounded-xl bg-white ${
+                  patientRecordOpen ? 'border border-gray-200 opacity-100' : 'max-lg:hidden border-0 opacity-0'
+                }`}
+              >
+                <div className="h-full w-full overflow-y-auto">
+                  <div className="sticky top-0 flex items-center justify-between border-b border-gray-100 bg-white px-4 py-3">
+                    <h2 className="font-semibold text-gray-900">Patient record</h2>
+                    <button
+                      type="button"
+                      onClick={() => setPatientRecordOpen(false)}
+                      aria-label="Close patient record"
+                      className="rounded px-2 py-1 text-gray-500 hover:bg-gray-100"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div className="space-y-5 p-4">
+                    {patientRecordLoading && <p className="text-sm text-gray-500">Loading patient record…</p>}
+                    {patientRecordError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{patientRecordError}</p>}
+                    {patientRecord && (
+                      <>
+                        <section>
+                          <h3 className="font-semibold text-gray-900">{patientRecord.name || activeConversation?.patient_name || 'Patient'}</h3>
+                          <p className="mt-1 text-xs text-gray-500">ID: {patientRecord.patient_id || '—'}</p>
+                          <dl className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                            <div><dt className="text-gray-500">Date of birth</dt><dd className="mt-0.5 font-medium text-gray-800">{patientRecord.dob || '—'}</dd></div>
+                            <div><dt className="text-gray-500">County</dt><dd className="mt-0.5 font-medium text-gray-800">{patientRecord.county || '—'}</dd></div>
+                            <div className="col-span-2"><dt className="text-gray-500">Phone</dt><dd className="mt-0.5 font-medium text-gray-800">{patientRecord.phone || '—'}</dd></div>
+                          </dl>
+                        </section>
+                        <section>
+                          <h3 className="mb-2 text-sm font-semibold text-gray-900">Screenings ({patientRecord.screenings?.length || 0})</h3>
+                          {patientRecord.screenings?.length ? patientRecord.screenings.map((screening) => (
+                            <div key={screening.id} className="border-t border-gray-100 py-2 text-xs">
+                              <p className="font-medium text-gray-800">{screening.verdict || 'Screening'} · {screening.risk_tier || 'Risk not recorded'}</p>
+                              <p className="mt-1 text-gray-500">HPV: {screening.hpv_result || '—'} · {screening.created_at ? new Date(screening.created_at).toLocaleDateString() : 'Date unknown'}</p>
+                            </div>
+                          )) : <p className="text-xs text-gray-500">No screening records</p>}
+                        </section>
+                        <section>
+                          <h3 className="mb-2 text-sm font-semibold text-gray-900">Vaccines ({patientRecord.vaccines?.length || 0})</h3>
+                          {patientRecord.vaccines?.length ? patientRecord.vaccines.map((vaccine) => (
+                            <div key={vaccine.id} className="flex justify-between gap-3 border-t border-gray-100 py-2 text-xs">
+                              <span className="text-gray-800">{vaccine.name || 'Vaccine'} · {vaccine.date || 'Date unknown'}</span>
+                              <span className="shrink-0 font-medium text-gray-600">{vaccine.status || '—'}</span>
+                            </div>
+                          )) : <p className="text-xs text-gray-500">No vaccine records</p>}
+                        </section>
+                        <section>
+                          <h3 className="mb-2 text-sm font-semibold text-gray-900">Appointments ({patientRecord.appointments?.length || 0})</h3>
+                          {patientRecord.appointments?.length ? patientRecord.appointments.map((appointment) => (
+                            <div key={appointment.id} className="border-t border-gray-100 py-2 text-xs">
+                              <p className="font-medium text-gray-800">{appointment.title || 'Appointment'}</p>
+                              <p className="mt-1 text-gray-500">{appointment.date || 'Date unknown'} {appointment.time || ''} · {appointment.status || '—'}</p>
+                            </div>
+                          )) : <p className="text-xs text-gray-500">No appointment records</p>}
+                        </section>
+                        <p className="border-t border-gray-100 pt-3 text-xs text-gray-500">
+                          Tests: {patientRecord.test_results?.length || 0} · Lab results: {patientRecord.lab_results?.length || 0}
+                        </p>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </aside>
             </div>
           </>
         )}

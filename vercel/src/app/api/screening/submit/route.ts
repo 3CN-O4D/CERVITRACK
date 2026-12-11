@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
       .from('screenings')
       .insert({
         profile_id: scopedId,
+        user_id: user.userId,
         verdict,
         risk_tier,
         age,
